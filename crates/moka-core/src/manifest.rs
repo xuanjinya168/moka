@@ -120,7 +120,10 @@ pub fn validate_catalog_manifests(list: &[SoftwareManifest]) -> Result<()> {
 }
 
 /// 从远程 JSON URL 列表拉取最新软件清单（仅允许 HTTPS，校验安全通过后覆盖本地 catalog.json）
-pub async fn fetch_remote_catalog(urls: &[String], save_to: &Path) -> Result<Vec<SoftwareManifest>> {
+pub async fn fetch_remote_catalog(
+    urls: &[String],
+    save_to: &Path,
+) -> Result<Vec<SoftwareManifest>> {
     let client = reqwest::Client::builder()
         .user_agent("Moka-Catalog/0.1")
         .connect_timeout(std::time::Duration::from_secs(10))
@@ -183,7 +186,9 @@ pub async fn check_latest_release(repo: &str) -> Result<ReleaseInfo> {
         .build()?;
     let resp = client.get(&url).send().await?;
     if resp.status().as_u16() == 404 {
-        return Err(anyhow!("仓库 {clean} 暂未发布正式 Release（当前为 Beta 版本）"));
+        return Err(anyhow!(
+            "仓库 {clean} 暂未发布正式 Release（当前为 Beta 版本）"
+        ));
     }
     if !resp.status().is_success() {
         return Err(anyhow!("检查更新失败: HTTP {}", resp.status()));

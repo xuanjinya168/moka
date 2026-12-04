@@ -14,10 +14,8 @@ impl MokaApp {
             .filter(|v| v.manifest.env_link_name.is_some() && v.installed)
             .cloned()
             .collect();
-        let active_runtimes: Vec<&SoftwareStatusView> = installed_runtimes
-            .iter()
-            .filter(|v| v.active_env)
-            .collect();
+        let active_runtimes: Vec<&SoftwareStatusView> =
+            installed_runtimes.iter().filter(|v| v.active_env).collect();
 
         let installed_services: Vec<SoftwareStatusView> = self
             .software_views
@@ -33,7 +31,11 @@ impl MokaApp {
                 ui.set_width(ui.available_width());
                 ui.set_height(104.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("已激活语言运行时").size(12.0).color(p.text_muted));
+                    ui.label(
+                        RichText::new("已激活语言运行时")
+                            .size(12.0)
+                            .color(p.text_muted),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if chip_button(
                             ui,
@@ -225,9 +227,11 @@ impl MokaApp {
             card_frame(ui, p, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("还没有自定义场景组，可将常用数据库、缓存与网关打包为一键启动组合。")
-                            .size(12.5)
-                            .color(p.text_muted),
+                        RichText::new(
+                            "还没有自定义场景组，可将常用数据库、缓存与网关打包为一键启动组合。",
+                        )
+                        .size(12.5)
+                        .color(p.text_muted),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if soft_button(ui, "立即创建", p.accent_soft, p.accent_text, 80.0, true)
@@ -343,7 +347,8 @@ impl MokaApp {
                             .color(p.text_muted),
                     );
                     ui.add_space(16.0);
-                    if primary_button(ui, p, "前往软件商店一键安装", 184.0, true).clicked() {
+                    if primary_button(ui, p, "前往软件商店一键安装", 184.0, true).clicked()
+                    {
                         actions.push(UiAction::SwitchTab(NavTab::Store));
                     }
                     ui.add_space(26.0);
@@ -463,7 +468,11 @@ impl MokaApp {
         };
 
         // 顶部状态提示条（显示 Nginx 当前运行状态与本地 CA 信任状态）
-        let ca_busy = self.shared.lock().unwrap_or_else(|e| e.into_inner()).ca_busy;
+        let ca_busy = self
+            .shared
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ca_busy;
         card_frame(ui, p, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -496,7 +505,11 @@ impl MokaApp {
                     if self.ca_trusted {
                         if soft_button(
                             ui,
-                            if ca_busy { "处理中..." } else { "移除 CA 信任" },
+                            if ca_busy {
+                                "处理中..."
+                            } else {
+                                "移除 CA 信任"
+                            },
                             p.tag_bg,
                             p.tag_text,
                             96.0,
@@ -573,12 +586,7 @@ impl MokaApp {
                                     .size(15.0)
                                     .color(p.text_primary),
                             );
-                            pill_badge(
-                                ui,
-                                &format!("HTTP :{}", site.port),
-                                p.tag_bg,
-                                p.tag_text,
-                            );
+                            pill_badge(ui, &format!("HTTP :{}", site.port), p.tag_bg, p.tag_text);
                             if site.ssl_enabled {
                                 pill_badge(
                                     ui,
@@ -606,11 +614,7 @@ impl MokaApp {
                         } else {
                             site.root_dir.clone()
                         };
-                        ui.label(
-                            RichText::new(root_desc)
-                                .size(11.5)
-                                .color(p.text_muted),
-                        );
+                        ui.label(RichText::new(root_desc).size(11.5).color(p.text_muted));
                     });
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -697,7 +701,12 @@ impl MokaApp {
                             } else if hovered {
                                 (p.bg_nav_hover, Stroke::NONE, Shadow::NONE, p.text_primary)
                             } else {
-                                (Color32::TRANSPARENT, Stroke::NONE, Shadow::NONE, p.text_secondary)
+                                (
+                                    Color32::TRANSPARENT,
+                                    Stroke::NONE,
+                                    Shadow::NONE,
+                                    p.text_secondary,
+                                )
                             };
 
                             let resp = Frame::new()
@@ -776,7 +785,11 @@ impl MokaApp {
             let selected_id = self
                 .store_selected_versions
                 .get(&group_name)
-                .filter(|sid| indices.iter().any(|&i| &self.software_views[i].manifest.id == *sid))
+                .filter(|sid| {
+                    indices
+                        .iter()
+                        .any(|&i| &self.software_views[i].manifest.id == *sid)
+                })
                 .cloned()
                 .unwrap_or_else(|| self.software_views[indices[0]].manifest.id.clone());
 
@@ -846,10 +859,8 @@ impl MokaApp {
                                 } else {
                                     Stroke::NONE
                                 };
-                                if chip_button(
-                                    ui, &v_lbl, 11.5, bg, fg, stroke, 7, 62.0, 24.0,
-                                )
-                                .clicked()
+                                if chip_button(ui, &v_lbl, 11.5, bg, fg, stroke, 7, 62.0, 24.0)
+                                    .clicked()
                                 {
                                     self.store_selected_versions
                                         .insert(group_name.clone(), v_item.manifest.id.clone());
@@ -871,10 +882,15 @@ impl MokaApp {
                                 )
                                 .clicked()
                                 {
-                                    actions.push(UiAction::CancelDownload(item.manifest.id.clone()));
+                                    actions
+                                        .push(UiAction::CancelDownload(item.manifest.id.clone()));
                                 }
                             } else {
-                                let label = if is_busy { "安装中..." } else { "一键安装" };
+                                let label = if is_busy {
+                                    "安装中..."
+                                } else {
+                                    "一键安装"
+                                };
                                 if primary_button(ui, p, label, 88.0, !is_busy).clicked() {
                                     actions.push(UiAction::Install(item.manifest.clone()));
                                 }
@@ -913,7 +929,11 @@ impl MokaApp {
                 if let Some(prog) = active_prog {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&prog.message).size(11.5).color(p.text_secondary));
+                        ui.label(
+                            RichText::new(&prog.message)
+                                .size(11.5)
+                                .color(p.text_secondary),
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(
                                 RichText::new(format!("{:.0}%", prog.percent))
@@ -968,8 +988,15 @@ impl MokaApp {
                     },
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if soft_button(ui, "全部切换国内源", p.accent_soft, p.accent_text, 108.0, true)
-                        .clicked()
+                    if soft_button(
+                        ui,
+                        "全部切换国内源",
+                        p.accent_soft,
+                        p.accent_text,
+                        108.0,
+                        true,
+                    )
+                    .clicked()
                     {
                         actions.push(UiAction::SetAllDevMirrors(true));
                     }
@@ -1007,7 +1034,12 @@ impl MokaApp {
                                             .color(p.text_primary),
                                     );
                                     if m.is_china {
-                                        pill_badge(ui, "● 国内加速", p.success_soft, p.success_text);
+                                        pill_badge(
+                                            ui,
+                                            "● 国内加速",
+                                            p.success_soft,
+                                            p.success_text,
+                                        );
                                     } else {
                                         pill_badge(ui, "● 官方默认", p.tag_bg, p.text_muted);
                                     }
@@ -1128,7 +1160,12 @@ impl MokaApp {
                         Layout::left_to_right(Align::Center)
                     };
                     ui.scope_builder(egui::UiBuilder::new().max_rect(cell).layout(layout), |ui| {
-                        ui.label(RichText::new(*title).strong().size(12.0).color(p.text_muted));
+                        ui.label(
+                            RichText::new(*title)
+                                .strong()
+                                .size(12.0)
+                                .color(p.text_muted),
+                        );
                     });
                 }
 
@@ -1282,7 +1319,13 @@ impl MokaApp {
             // 快捷新增本地域名行
             ui.horizontal(|ui| {
                 styled_search_input(ui, p, &mut self.host_new_ip, "127.0.0.1", 110.0);
-                styled_search_input(ui, p, &mut self.host_new_domain, "本地域名，如 api.local", 180.0);
+                styled_search_input(
+                    ui,
+                    p,
+                    &mut self.host_new_domain,
+                    "本地域名，如 api.local",
+                    180.0,
+                );
                 styled_search_input(ui, p, &mut self.host_new_comment, "备注（可选）", 130.0);
                 if soft_button(ui, "+ 添加映射", p.accent_soft, p.accent_text, 86.0, true).clicked()
                 {
@@ -1432,7 +1475,12 @@ impl MokaApp {
                             } else if hovered {
                                 (p.bg_nav_hover, Stroke::NONE, Shadow::NONE, p.text_primary)
                             } else {
-                                (Color32::TRANSPARENT, Stroke::NONE, Shadow::NONE, p.text_secondary)
+                                (
+                                    Color32::TRANSPARENT,
+                                    Stroke::NONE,
+                                    Shadow::NONE,
+                                    p.text_secondary,
+                                )
                             };
                             let resp = Frame::new()
                                 .fill(fill)
@@ -1486,9 +1534,11 @@ impl MokaApp {
                     );
                     ui.add_space(4.0);
                     ui.label(
-                        RichText::new("切换 Claude 暖米白浅色或暖炭黑深色主题，自动保存下次启动生效。")
-                            .size(12.0)
-                            .color(p.text_muted),
+                        RichText::new(
+                            "切换 Claude 暖米白浅色或暖炭黑深色主题，自动保存下次启动生效。",
+                        )
+                        .size(12.0)
+                        .color(p.text_muted),
                     );
                     ui.add_space(12.0);
                     let cur_theme = if matches!(self.theme_mode, ThemeMode::ClaudeLight) {
@@ -1554,7 +1604,9 @@ impl MokaApp {
                             0 => {
                                 self.minimize_to_tray = true;
                                 self.stop_on_exit = true;
-                                self.set_toast("点击关闭时将最小化到右下角系统托盘（右键托盘可彻底退出）");
+                                self.set_toast(
+                                    "点击关闭时将最小化到右下角系统托盘（右键托盘可彻底退出）",
+                                );
                             }
                             1 => {
                                 self.minimize_to_tray = false;
@@ -1751,7 +1803,8 @@ impl MokaApp {
                         if secondary_button(ui, p, "查看诊断日志 (moka-app.log)", 176.0, true)
                             .clicked()
                         {
-                            let log_path = self.layout.root_path().join("logs").join("moka-app.log");
+                            let log_path =
+                                self.layout.root_path().join("logs").join("moka-app.log");
                             if log_path.exists() {
                                 open_file_default(&log_path);
                             } else {
@@ -1860,7 +1913,11 @@ impl MokaApp {
                     );
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        let lbl = if is_updating { "拉取中..." } else { "立即在线更新" };
+                        let lbl = if is_updating {
+                            "拉取中..."
+                        } else {
+                            "立即在线更新"
+                        };
                         if primary_button(ui, p, lbl, 114.0, !is_updating).clicked() {
                             do_fetch = true;
                         }
@@ -2123,7 +2180,11 @@ impl MokaApp {
                                 let remote = info.tag_name.trim_start_matches('v');
                                 let is_same = remote == APP_VERSION;
                                 Frame::new()
-                                    .fill(if is_same { p.success_soft } else { p.accent_soft })
+                                    .fill(if is_same {
+                                        p.success_soft
+                                    } else {
+                                        p.accent_soft
+                                    })
                                     .corner_radius(CornerRadius::same(8))
                                     .inner_margin(Margin::symmetric(12, 10))
                                     .show(ui, |ui| {
@@ -2132,18 +2193,18 @@ impl MokaApp {
                                             let msg = if is_same {
                                                 format!("当前已是最新版本 (v{APP_VERSION})")
                                             } else {
-                                                format!("发现新版本 {}（当前 v{APP_VERSION}）", info.tag_name)
+                                                format!(
+                                                    "发现新版本 {}（当前 v{APP_VERSION}）",
+                                                    info.tag_name
+                                                )
                                             };
-                                            ui.label(
-                                                RichText::new(msg)
-                                                    .strong()
-                                                    .size(12.5)
-                                                    .color(if is_same {
-                                                        p.success_text
-                                                    } else {
-                                                        p.accent_text
-                                                    }),
-                                            );
+                                            ui.label(RichText::new(msg).strong().size(12.5).color(
+                                                if is_same {
+                                                    p.success_text
+                                                } else {
+                                                    p.accent_text
+                                                },
+                                            ));
                                             if !is_same && !info.html_url.is_empty() {
                                                 ui.with_layout(
                                                     Layout::right_to_left(Align::Center),
@@ -2182,9 +2243,7 @@ impl MokaApp {
                                     });
                             }
                             Err(err) => {
-                                ui.label(
-                                    RichText::new(err).size(12.0).color(p.text_muted),
-                                );
+                                ui.label(RichText::new(err).size(12.0).color(p.text_muted));
                             }
                         }
                     }
@@ -2233,7 +2292,8 @@ impl MokaApp {
                         if secondary_button(ui, p, "GitHub 项目主页", 124.0, true).clicked() {
                             ctx.open_url(egui::OpenUrl::new_tab(repo_url));
                         }
-                        if secondary_button(ui, p, "反馈问题 / 提建议", 130.0, true).clicked() {
+                        if secondary_button(ui, p, "反馈问题 / 提建议", 130.0, true).clicked()
+                        {
                             ctx.open_url(egui::OpenUrl::new_tab(issues_url));
                         }
                     });
@@ -2242,7 +2302,6 @@ impl MokaApp {
         }
     }
 }
-
 
 #[allow(clippy::too_many_arguments)]
 fn render_service_row(
@@ -2364,5 +2423,3 @@ fn render_service_row(
         });
     });
 }
-
-

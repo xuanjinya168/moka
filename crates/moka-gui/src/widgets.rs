@@ -1,5 +1,7 @@
 use crate::theme::ThemePalette;
-use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Shadow, Stroke, Vec2};
+use eframe::egui::{
+    self, Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Shadow, Stroke, Vec2,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavTab {
@@ -25,7 +27,10 @@ pub fn draw_nav_icon(ui: &mut egui::Ui, tab: NavTab, color: Color32) {
             let gap = 1.6_f32;
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let r = Rect::from_center_size(
-                    Pos2::new(c.x + dx * (s * 0.5 + gap * 0.5), c.y + dy * (s * 0.5 + gap * 0.5)),
+                    Pos2::new(
+                        c.x + dx * (s * 0.5 + gap * 0.5),
+                        c.y + dy * (s * 0.5 + gap * 0.5),
+                    ),
                     Vec2::splat(s),
                 );
                 painter.rect_stroke(r, 1.5, stroke, egui::StrokeKind::Middle);
@@ -45,10 +50,7 @@ pub fn draw_nav_icon(ui: &mut egui::Ui, tab: NavTab, color: Color32) {
             let r = 5.8_f32;
             painter.circle_stroke(c, r, stroke);
             painter.line_segment([Pos2::new(c.x - r, c.y), Pos2::new(c.x + r, c.y)], stroke);
-            painter.line_segment(
-                [Pos2::new(c.x, c.y - r), Pos2::new(c.x, c.y + r)],
-                stroke,
-            );
+            painter.line_segment([Pos2::new(c.x, c.y - r), Pos2::new(c.x, c.y + r)], stroke);
             painter.rect_stroke(
                 Rect::from_center_size(c, Vec2::new(5.2, r * 2.0)),
                 2.6,
@@ -61,15 +63,24 @@ pub fn draw_nav_icon(ui: &mut egui::Ui, tab: NavTab, color: Color32) {
             let body = Rect::from_center_size(Pos2::new(c.x, c.y + 1.5), Vec2::new(10.5, 8.5));
             painter.rect_stroke(body, 2.0, stroke, egui::StrokeKind::Middle);
             painter.line_segment(
-                [Pos2::new(c.x - 2.5, c.y - 2.8), Pos2::new(c.x - 2.5, c.y - 5.2)],
+                [
+                    Pos2::new(c.x - 2.5, c.y - 2.8),
+                    Pos2::new(c.x - 2.5, c.y - 5.2),
+                ],
                 stroke,
             );
             painter.line_segment(
-                [Pos2::new(c.x + 2.5, c.y - 2.8), Pos2::new(c.x + 2.5, c.y - 5.2)],
+                [
+                    Pos2::new(c.x + 2.5, c.y - 2.8),
+                    Pos2::new(c.x + 2.5, c.y - 5.2),
+                ],
                 stroke,
             );
             painter.line_segment(
-                [Pos2::new(c.x - 2.5, c.y - 5.2), Pos2::new(c.x + 2.5, c.y - 5.2)],
+                [
+                    Pos2::new(c.x - 2.5, c.y - 5.2),
+                    Pos2::new(c.x + 2.5, c.y - 5.2),
+                ],
                 stroke,
             );
         }
@@ -90,7 +101,10 @@ pub fn draw_nav_icon(ui: &mut egui::Ui, tab: NavTab, color: Color32) {
                 stroke,
             );
             painter.line_segment(
-                [Pos2::new(c.x + 0.5, c.y + 2.0), Pos2::new(c.x + 3.5, c.y + 2.0)],
+                [
+                    Pos2::new(c.x + 0.5, c.y + 2.0),
+                    Pos2::new(c.x + 3.5, c.y + 2.0),
+                ],
                 stroke,
             );
         }
@@ -156,11 +170,7 @@ fn render_styled_button(
     pad_x: f32,
     enabled: bool,
 ) -> egui::Response {
-    let draw_fg = if enabled {
-        fg
-    } else {
-        fg.gamma_multiply(0.48)
-    };
+    let draw_fg = if enabled { fg } else { fg.gamma_multiply(0.48) };
     let rt = if bold {
         RichText::new(text).strong().size(font_size).color(draw_fg)
     } else {
@@ -507,14 +517,38 @@ pub fn handle_frameless_resize(ctx: &egui::Context) {
     let bottom = rect.max.y - pos.y <= margin;
 
     let dir = match (left, right, top, bottom) {
-        (true, _, true, _) => Some((egui::ResizeDirection::NorthWest, egui::CursorIcon::ResizeNwSe)),
-        (_, true, true, _) => Some((egui::ResizeDirection::NorthEast, egui::CursorIcon::ResizeNeSw)),
-        (true, _, _, true) => Some((egui::ResizeDirection::SouthWest, egui::CursorIcon::ResizeNeSw)),
-        (_, true, _, true) => Some((egui::ResizeDirection::SouthEast, egui::CursorIcon::ResizeNwSe)),
-        (true, _, _, _) => Some((egui::ResizeDirection::West, egui::CursorIcon::ResizeHorizontal)),
-        (_, true, _, _) => Some((egui::ResizeDirection::East, egui::CursorIcon::ResizeHorizontal)),
-        (_, _, true, _) => Some((egui::ResizeDirection::North, egui::CursorIcon::ResizeVertical)),
-        (_, _, _, true) => Some((egui::ResizeDirection::South, egui::CursorIcon::ResizeVertical)),
+        (true, _, true, _) => Some((
+            egui::ResizeDirection::NorthWest,
+            egui::CursorIcon::ResizeNwSe,
+        )),
+        (_, true, true, _) => Some((
+            egui::ResizeDirection::NorthEast,
+            egui::CursorIcon::ResizeNeSw,
+        )),
+        (true, _, _, true) => Some((
+            egui::ResizeDirection::SouthWest,
+            egui::CursorIcon::ResizeNeSw,
+        )),
+        (_, true, _, true) => Some((
+            egui::ResizeDirection::SouthEast,
+            egui::CursorIcon::ResizeNwSe,
+        )),
+        (true, _, _, _) => Some((
+            egui::ResizeDirection::West,
+            egui::CursorIcon::ResizeHorizontal,
+        )),
+        (_, true, _, _) => Some((
+            egui::ResizeDirection::East,
+            egui::CursorIcon::ResizeHorizontal,
+        )),
+        (_, _, true, _) => Some((
+            egui::ResizeDirection::North,
+            egui::CursorIcon::ResizeVertical,
+        )),
+        (_, _, _, true) => Some((
+            egui::ResizeDirection::South,
+            egui::CursorIcon::ResizeVertical,
+        )),
         _ => None,
     };
 
@@ -525,4 +559,3 @@ pub fn handle_frameless_resize(ctx: &egui::Context) {
         }
     }
 }
-

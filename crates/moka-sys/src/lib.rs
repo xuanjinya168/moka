@@ -257,15 +257,7 @@ pub fn show_and_focus_window_by_title(window_title_prefix: &str) {
                             .ok()
                             .and_then(|g| *g)
                             .unwrap_or((160, 90, 1160, 740));
-                        let _ = SetWindowPos(
-                            hwnd,
-                            std::ptr::null_mut(),
-                            x,
-                            y,
-                            w,
-                            h,
-                            SWP_NOZORDER,
-                        );
+                        let _ = SetWindowPos(hwnd, std::ptr::null_mut(), x, y, w, h, SWP_NOZORDER);
                     }
                     let _ = ShowWindow(hwnd, SW_SHOW);
                     let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -287,19 +279,29 @@ pub fn show_and_focus_window_by_title(window_title_prefix: &str) {
 }
 
 /// 尝试获取单实例锁；若已有 Moka 实例在运行，则尝试唤醒已有窗口并返回 None
-pub fn acquire_single_instance(mutex_name: &str, window_title_prefix: &str) -> Option<SingleInstanceGuard> {
+pub fn acquire_single_instance(
+    mutex_name: &str,
+    window_title_prefix: &str,
+) -> Option<SingleInstanceGuard> {
     #[cfg(target_os = "windows")]
     {
         use std::ffi::c_void;
 
         #[link(name = "kernel32")]
         extern "system" {
-            fn CreateMutexW(attrs: *const c_void, initial_owner: i32, name: *const u16) -> *mut c_void;
+            fn CreateMutexW(
+                attrs: *const c_void,
+                initial_owner: i32,
+                name: *const u16,
+            ) -> *mut c_void;
             fn GetLastError() -> u32;
             fn CloseHandle(h: *mut c_void) -> i32;
         }
 
-        let wide: Vec<u16> = mutex_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let wide: Vec<u16> = mutex_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         let handle = unsafe { CreateMutexW(std::ptr::null(), 1, wide.as_ptr()) };
         if handle.is_null() {
             return Some(SingleInstanceGuard { handle });
@@ -593,9 +595,7 @@ fn silent_cmd(program: &str) -> Command {
 /// 扫描本机正在监听的 TCP 端口（Windows netstat + tasklist）
 pub fn list_listening_ports() -> Result<Vec<PortOccupancy>> {
     let pid_map = load_pid_name_map();
-    let output = silent_cmd("netstat")
-        .args(["-ano", "-p", "tcp"])
-        .output()?;
+    let output = silent_cmd("netstat").args(["-ano", "-p", "tcp"]).output()?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let mut results = Vec::new();
@@ -770,14 +770,21 @@ pub fn render_hosts_file(original: &str, entries: &[HostEntry]) -> String {
             continue;
         }
         // 只保留纯注释说明行（非 IP 映射行）
-        let check_body = trimmed.strip_prefix('#').map(|s| s.trim()).unwrap_or(trimmed);
+        let check_body = trimmed
+            .strip_prefix('#')
+            .map(|s| s.trim())
+            .unwrap_or(trimmed);
         let first_tok = check_body.split_whitespace().next().unwrap_or("");
         if !looks_like_ip(first_tok) {
             header_lines.push(line.to_string());
         }
     }
     // 去掉尾部多余空行
-    while header_lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+    while header_lines
+        .last()
+        .map(|l| l.trim().is_empty())
+        .unwrap_or(false)
+    {
         header_lines.pop();
     }
 

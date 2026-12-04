@@ -9,10 +9,13 @@ use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout, Duration};
 
 async fn tcp_open(port: u16) -> bool {
-    timeout(Duration::from_millis(800), TcpStream::connect(("127.0.0.1", port)))
-        .await
-        .map(|r| r.is_ok())
-        .unwrap_or(false)
+    timeout(
+        Duration::from_millis(800),
+        TcpStream::connect(("127.0.0.1", port)),
+    )
+    .await
+    .map(|r| r.is_ok())
+    .unwrap_or(false)
 }
 
 #[tokio::main]
@@ -35,9 +38,15 @@ async fn main() {
     let _ = std::fs::create_dir_all(&dummy_b);
     let jlink = layout.current_link("test-rt");
     switch_junction(&jlink, &dummy_a).expect("switch_junction A failed");
-    assert_eq!(read_junction_target(&jlink).as_deref(), Some(dummy_a.as_path()));
+    assert_eq!(
+        read_junction_target(&jlink).as_deref(),
+        Some(dummy_a.as_path())
+    );
     switch_junction(&jlink, &dummy_b).expect("switch_junction B failed");
-    assert_eq!(read_junction_target(&jlink).as_deref(), Some(dummy_b.as_path()));
+    assert_eq!(
+        read_junction_target(&jlink).as_deref(),
+        Some(dummy_b.as_path())
+    );
     let _ = std::fs::remove_dir(&jlink);
     let _ = safe_remove_app_dir(&dummy_a);
     let _ = safe_remove_app_dir(&dummy_b);
@@ -112,7 +121,13 @@ async fn main() {
 
         // Step C: 配置生成、可视化解析与写回校验
         println!("  [3/6] 校验可视化配置读写...");
-        match ensure_service_config(m.config_kind.as_deref(), &app_dir, &conf_dir, &data_dir, port) {
+        match ensure_service_config(
+            m.config_kind.as_deref(),
+            &app_dir,
+            &conf_dir,
+            &data_dir,
+            port,
+        ) {
             Ok(Some(cfg_path)) => {
                 let raw = std::fs::read_to_string(&cfg_path).unwrap_or_default();
                 let parsed = parse_visual_config(m.config_kind.as_deref(), &raw, port);
@@ -159,7 +174,11 @@ async fn main() {
             continue;
         }
         sleep(Duration::from_secs(1)).await;
-        let still_open = if port > 0 { tcp_open(port).await } else { false };
+        let still_open = if port > 0 {
+            tcp_open(port).await
+        } else {
+            false
+        };
         if still_open {
             let msg = format!("停止后端口 {port} 仍被占用（存在残留孤儿进程）");
             println!("  [FAIL] {msg}");
@@ -216,7 +235,12 @@ async fn main() {
     println!("\n================ 测试汇总 ================");
     let mut failed = 0;
     for (id, ok, msg) in &results {
-        println!("  [{}] {:<12} - {}", if *ok { "PASS" } else { "FAIL" }, id, msg);
+        println!(
+            "  [{}] {:<12} - {}",
+            if *ok { "PASS" } else { "FAIL" },
+            id,
+            msg
+        );
         if !ok {
             failed += 1;
         }

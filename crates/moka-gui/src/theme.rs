@@ -1,4 +1,6 @@
-use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke, Vec2};
+use eframe::egui::{
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke, Vec2,
+};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6,7 +8,6 @@ pub enum ThemeMode {
     ClaudeLight,
     ClaudeDark,
 }
-
 
 #[derive(Debug, Clone, Copy)]
 pub struct ThemePalette {
@@ -44,13 +45,13 @@ impl ThemePalette {
             // Claude Desktop 暖米白（Warm Linen & Terracotta）
             ThemeMode::ClaudeLight => Self {
                 is_dark: false,
-                bg_root: Color32::from_rgb(250, 249, 245),       // #FAF9F5
-                bg_sidebar: Color32::from_rgb(243, 241, 234),    // #F3F1EA
-                bg_card: Color32::from_rgb(255, 255, 255),       // #FFFFFF
-                bg_card_alt: Color32::from_rgb(246, 244, 238),   // #F6F4EE
-                bg_input: Color32::from_rgb(255, 255, 255),      // #FFFFFF
+                bg_root: Color32::from_rgb(250, 249, 245), // #FAF9F5
+                bg_sidebar: Color32::from_rgb(243, 241, 234), // #F3F1EA
+                bg_card: Color32::from_rgb(255, 255, 255), // #FFFFFF
+                bg_card_alt: Color32::from_rgb(246, 244, 238), // #F6F4EE
+                bg_input: Color32::from_rgb(255, 255, 255), // #FFFFFF
                 bg_nav_active: Color32::from_rgb(233, 230, 221), // #E9E6DD
-                bg_nav_hover: Color32::from_rgb(239, 236, 228),  // #EFECE4
+                bg_nav_hover: Color32::from_rgb(239, 236, 228), // #EFECE4
                 bg_row_stripe: Color32::from_rgb(249, 248, 244), // #F9F8F4
                 border_subtle: Color32::from_rgb(232, 229, 220), // #E8E5DC
                 border_strong: Color32::from_rgb(211, 206, 194), // #D3CEC2
@@ -60,49 +61,49 @@ impl ThemePalette {
                     spread: 0,
                     color: Color32::from_black_alpha(10),
                 },
-                text_primary: Color32::from_rgb(30, 29, 27),     // #1E1D1B
-                text_secondary: Color32::from_rgb(77, 75, 70),   // #4D4B46
-                text_muted: Color32::from_rgb(128, 124, 115),    // #807C73
-                accent: Color32::from_rgb(217, 119, 87),         // #D97757
-                accent_soft: Color32::from_rgb(248, 234, 227),   // #F8EAE3
-                accent_text: Color32::from_rgb(179, 77, 46),     // #B34D2E
-                success: Color32::from_rgb(42, 133, 94),         // #2A855E
-                success_soft: Color32::from_rgb(231, 244, 238),  // #E7F4EE
-                success_text: Color32::from_rgb(29, 107, 74),    // #1D6B4A
-                danger: Color32::from_rgb(198, 63, 59),          // #C63F3B
-                danger_soft: Color32::from_rgb(252, 235, 234),   // #FCEBEA
-                danger_text: Color32::from_rgb(168, 44, 41),     // #A82C29
-                tag_bg: Color32::from_rgb(239, 236, 228),        // #EFECE4
-                tag_text: Color32::from_rgb(94, 91, 84),         // #5E5B54
+                text_primary: Color32::from_rgb(30, 29, 27), // #1E1D1B
+                text_secondary: Color32::from_rgb(77, 75, 70), // #4D4B46
+                text_muted: Color32::from_rgb(128, 124, 115), // #807C73
+                accent: Color32::from_rgb(217, 119, 87),     // #D97757
+                accent_soft: Color32::from_rgb(248, 234, 227), // #F8EAE3
+                accent_text: Color32::from_rgb(179, 77, 46), // #B34D2E
+                success: Color32::from_rgb(42, 133, 94),     // #2A855E
+                success_soft: Color32::from_rgb(231, 244, 238), // #E7F4EE
+                success_text: Color32::from_rgb(29, 107, 74), // #1D6B4A
+                danger: Color32::from_rgb(198, 63, 59),      // #C63F3B
+                danger_soft: Color32::from_rgb(252, 235, 234), // #FCEBEA
+                danger_text: Color32::from_rgb(168, 44, 41), // #A82C29
+                tag_bg: Color32::from_rgb(239, 236, 228),    // #EFECE4
+                tag_text: Color32::from_rgb(94, 91, 84),     // #5E5B54
             },
             // Claude Desktop 暖炭黑（Warm Charcoal & Terracotta）
             ThemeMode::ClaudeDark => Self {
                 is_dark: true,
-                bg_root: Color32::from_rgb(38, 38, 36),          // #262624
-                bg_sidebar: Color32::from_rgb(31, 30, 29),       // #1F1E1D
-                bg_card: Color32::from_rgb(47, 46, 43),          // #2F2E2B
-                bg_card_alt: Color32::from_rgb(55, 54, 50),      // #373632
-                bg_input: Color32::from_rgb(33, 32, 30),         // #21201E
-                bg_nav_active: Color32::from_rgb(54, 53, 49),    // #363531
-                bg_nav_hover: Color32::from_rgb(44, 43, 40),     // #2C2B28
-                bg_row_stripe: Color32::from_rgb(42, 41, 39),    // #2A2927
-                border_subtle: Color32::from_rgb(65, 63, 58),    // #413F3A
-                border_strong: Color32::from_rgb(90, 87, 80),    // #5A5750
+                bg_root: Color32::from_rgb(38, 38, 36), // #262624
+                bg_sidebar: Color32::from_rgb(31, 30, 29), // #1F1E1D
+                bg_card: Color32::from_rgb(47, 46, 43), // #2F2E2B
+                bg_card_alt: Color32::from_rgb(55, 54, 50), // #373632
+                bg_input: Color32::from_rgb(33, 32, 30), // #21201E
+                bg_nav_active: Color32::from_rgb(54, 53, 49), // #363531
+                bg_nav_hover: Color32::from_rgb(44, 43, 40), // #2C2B28
+                bg_row_stripe: Color32::from_rgb(42, 41, 39), // #2A2927
+                border_subtle: Color32::from_rgb(65, 63, 58), // #413F3A
+                border_strong: Color32::from_rgb(90, 87, 80), // #5A5750
                 card_shadow: Shadow::NONE,
-                text_primary: Color32::from_rgb(242, 240, 233),  // #F2F0E9
-                text_secondary: Color32::from_rgb(206, 202, 193),// #CECAC1
-                text_muted: Color32::from_rgb(162, 158, 149),    // #A29E95
-                accent: Color32::from_rgb(217, 119, 87),         // #D97757
-                accent_soft: Color32::from_rgb(74, 48, 39),      // #4A3027
-                accent_text: Color32::from_rgb(242, 165, 138),   // #F2A58A
-                success: Color32::from_rgb(56, 161, 115),        // #38A173
-                success_soft: Color32::from_rgb(32, 62, 49),     // #203E31
-                success_text: Color32::from_rgb(134, 224, 184),  // #86E0B8
-                danger: Color32::from_rgb(214, 79, 75),          // #D64F4B
-                danger_soft: Color32::from_rgb(76, 36, 36),      // #4C2424
-                danger_text: Color32::from_rgb(246, 158, 155),   // #F69E9B
-                tag_bg: Color32::from_rgb(60, 59, 55),           // #3C3B37
-                tag_text: Color32::from_rgb(196, 192, 183),      // #C4C0B7
+                text_primary: Color32::from_rgb(242, 240, 233), // #F2F0E9
+                text_secondary: Color32::from_rgb(206, 202, 193), // #CECAC1
+                text_muted: Color32::from_rgb(162, 158, 149),   // #A29E95
+                accent: Color32::from_rgb(217, 119, 87),        // #D97757
+                accent_soft: Color32::from_rgb(74, 48, 39),     // #4A3027
+                accent_text: Color32::from_rgb(242, 165, 138),  // #F2A58A
+                success: Color32::from_rgb(56, 161, 115),       // #38A173
+                success_soft: Color32::from_rgb(32, 62, 49),    // #203E31
+                success_text: Color32::from_rgb(134, 224, 184), // #86E0B8
+                danger: Color32::from_rgb(214, 79, 75),         // #D64F4B
+                danger_soft: Color32::from_rgb(76, 36, 36),     // #4C2424
+                danger_text: Color32::from_rgb(246, 158, 155),  // #F69E9B
+                tag_bg: Color32::from_rgb(60, 59, 55),          // #3C3B37
+                tag_text: Color32::from_rgb(196, 192, 183),     // #C4C0B7
             },
         }
     }
@@ -227,5 +228,3 @@ pub fn apply_theme(ctx: &egui::Context, p: ThemePalette) {
     style.visuals = visuals;
     ctx.set_style(style);
 }
-
-

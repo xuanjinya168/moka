@@ -270,9 +270,7 @@ fn sync_port_in_config(config_kind: Option<&str>, content: &str, port: u16) -> S
                 replace_nginx_listen_port(line, port)
             }
             Some("nacos") if trimmed.starts_with("server.port=") => format!("server.port={port}"),
-            Some("postgres")
-                if trimmed.starts_with("port =") || trimmed.starts_with("port=") =>
-            {
+            Some("postgres") if trimmed.starts_with("port =") || trimmed.starts_with("port=") => {
                 format!("port = {port}")
             }
             Some("mongodb") if trimmed.starts_with("port:") => {
@@ -598,7 +596,11 @@ pub fn parse_visual_config(
                 } else if let Some(v) = t.strip_prefix("client_max_body_size ") {
                     client_max_body_size = v.trim().trim_end_matches(';').trim().to_string();
                 } else if let Some(v) = t.strip_prefix("gzip ") {
-                    gzip = v.trim().trim_end_matches(';').trim().eq_ignore_ascii_case("on");
+                    gzip = v
+                        .trim()
+                        .trim_end_matches(';')
+                        .trim()
+                        .eq_ignore_ascii_case("on");
                 } else if let Some(v) = t.strip_prefix("listen ") {
                     if !v.contains("ssl") {
                         port = v.trim().trim_end_matches(';').trim().to_string();
@@ -634,8 +636,7 @@ pub fn parse_visual_config(
             let mut port = default_port.to_string();
             let mut context_path = "/nacos".to_string();
             let mut auth_enabled = false;
-            let mut auth_secret_key =
-                "VGhpc0lzTXlDdXN0b21TZWNyZXRLZXkwMTIzNDU2Nzg=".to_string();
+            let mut auth_secret_key = "VGhpc0lzTXlDdXN0b21TZWNyZXRLZXkwMTIzNDU2Nzg=".to_string();
             let mut use_mysql = false;
             let mut mysql_url = "jdbc:mysql://127.0.0.1:3306/nacos?characterEncoding=utf8&connectTimeout=1000&socketTimeout=3000&autoReconnect=true&useUnicode=true&useSSL=false&serverTimezone=UTC".to_string();
             let mut mysql_user = "root".to_string();
@@ -910,12 +911,7 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
                 &format!("'{}'", time_zone.trim()),
             );
             if *relaxed_sql_mode {
-                upsert_ini_in_section(
-                    &mut lines,
-                    "[mysqld]",
-                    "sql_mode",
-                    "NO_ENGINE_SUBSTITUTION",
-                );
+                upsert_ini_in_section(&mut lines, "[mysqld]", "sql_mode", "NO_ENGINE_SUBSTITUTION");
             } else {
                 remove_ini_key(&mut lines, "sql_mode");
             }
@@ -978,7 +974,11 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
             );
             upsert_space_kv(&mut lines, "databases", Some(databases.trim()));
             upsert_space_kv(&mut lines, "maxmemory", Some(maxmemory.trim()));
-            upsert_space_kv(&mut lines, "maxmemory-policy", Some(maxmemory_policy.trim()));
+            upsert_space_kv(
+                &mut lines,
+                "maxmemory-policy",
+                Some(maxmemory_policy.trim()),
+            );
             upsert_space_kv(
                 &mut lines,
                 "appendonly",
@@ -1061,7 +1061,10 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
 
             // 如旧配置里没有 client_max_body_size / gzip，则插入到 http { 内
             if !has_body_size || !has_gzip {
-                if let Some(pos) = lines.iter().position(|l| l.trim().starts_with("keepalive_timeout")) {
+                if let Some(pos) = lines
+                    .iter()
+                    .position(|l| l.trim().starts_with("keepalive_timeout"))
+                {
                     let mut extra = Vec::new();
                     if !has_body_size {
                         extra.push(format!(
@@ -1095,7 +1098,10 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
                     "        ssl_protocols       TLSv1.2 TLSv1.3;".to_string(),
                     "        # MOKA_SSL_END".to_string(),
                 ];
-                if let Some(pos) = lines.iter().position(|l| l.trim().starts_with("server_name ")) {
+                if let Some(pos) = lines
+                    .iter()
+                    .position(|l| l.trim().starts_with("server_name "))
+                {
                     for (offset, item) in ssl_block.into_iter().enumerate() {
                         lines.insert(pos + 1 + offset, item);
                     }
@@ -1120,8 +1126,12 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
                     );
                     if r.websocket {
                         block.push("            proxy_http_version 1.1;".to_string());
-                        block.push("            proxy_set_header Upgrade $http_upgrade;".to_string());
-                        block.push("            proxy_set_header Connection \"upgrade\";".to_string());
+                        block.push(
+                            "            proxy_set_header Upgrade $http_upgrade;".to_string(),
+                        );
+                        block.push(
+                            "            proxy_set_header Connection \"upgrade\";".to_string(),
+                        );
                     }
                     if r.cors {
                         block.push(
@@ -1163,7 +1173,11 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
             mysql_password,
         } => {
             upsert_prop(&mut lines, "server.port", port.trim());
-            upsert_prop(&mut lines, "server.servlet.contextPath", context_path.trim());
+            upsert_prop(
+                &mut lines,
+                "server.servlet.contextPath",
+                context_path.trim(),
+            );
             upsert_prop(
                 &mut lines,
                 "nacos.core.auth.enabled",
@@ -1198,7 +1212,12 @@ pub fn apply_visual_config(content: &str, cfg: &VisualConfig) -> String {
             log_statement,
         } => {
             upsert_pg_kv(&mut lines, "port", port.trim(), false);
-            upsert_pg_kv(&mut lines, "listen_addresses", listen_addresses.trim(), true);
+            upsert_pg_kv(
+                &mut lines,
+                "listen_addresses",
+                listen_addresses.trim(),
+                true,
+            );
             upsert_pg_kv(&mut lines, "max_connections", max_connections.trim(), false);
             upsert_pg_kv(&mut lines, "shared_buffers", shared_buffers.trim(), false);
             upsert_pg_kv(&mut lines, "work_mem", work_mem.trim(), false);
@@ -1683,7 +1702,10 @@ pub fn sync_nginx_vhosts(
         }
     }
 
-    for site in sites.iter().filter(|s| s.enabled && !s.domain.trim().is_empty()) {
+    for site in sites
+        .iter()
+        .filter(|s| s.enabled && !s.domain.trim().is_empty())
+    {
         let safe_name: String = site
             .domain
             .trim()
@@ -2116,10 +2138,7 @@ mod tests {
 
     #[test]
     fn local_root_ca_and_leaf_cert_generation() {
-        let tmp = std::env::temp_dir().join(format!(
-            "moka_ca_test_{}",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("moka_ca_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let (ca_crt, ca_key) = ensure_local_root_ca(&tmp).expect("ensure_local_root_ca");
         assert!(ca_crt.exists());
@@ -2144,7 +2163,8 @@ mod tests {
 
     #[test]
     fn upsert_kv_line_preserves_other_entries() {
-        let npmrc = "//registry.npmjs.org/:_authToken=secret\nregistry=https://registry.npmjs.org/\n";
+        let npmrc =
+            "//registry.npmjs.org/:_authToken=secret\nregistry=https://registry.npmjs.org/\n";
         let china = upsert_kv_line(npmrc, "registry", "=", "https://registry.npmmirror.com/");
         assert!(china.contains("_authToken=secret"));
         assert!(china.contains("registry=https://registry.npmmirror.com/"));

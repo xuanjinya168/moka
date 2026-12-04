@@ -16,7 +16,15 @@ impl RuntimeLayout {
     }
 
     pub fn ensure_dirs(&self) -> Result<()> {
-        for sub in ["apps", "conf", "data", "logs", "current", "downloads", "manifests"] {
+        for sub in [
+            "apps",
+            "conf",
+            "data",
+            "logs",
+            "current",
+            "downloads",
+            "manifests",
+        ] {
             std::fs::create_dir_all(self.root.join(sub))?;
         }
         Ok(())

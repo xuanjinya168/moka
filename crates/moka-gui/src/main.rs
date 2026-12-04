@@ -68,7 +68,6 @@ enum MirrorRegion {
     Global,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SettingsSubTab {
     General,
@@ -77,14 +76,12 @@ enum SettingsSubTab {
     About,
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LogLevelFilter {
     All,
     Errors,
     Warnings,
 }
-
 
 enum UiAction {
     Install(SoftwareManifest),
@@ -395,7 +392,9 @@ fn service_quick_action(
             Some(("访问", true, url))
         }
         Some("nacos") => Some(("访问", true, format!("http://127.0.0.1:{port}/nacos"))),
-        Some("mailpit") | Some("tomcat") => Some(("访问", true, format!("http://127.0.0.1:{port}/"))),
+        Some("mailpit") | Some("tomcat") => {
+            Some(("访问", true, format!("http://127.0.0.1:{port}/")))
+        }
         Some("mysql") => {
             let auth = match saved_pwd {
                 Some(pw) if !pw.is_empty() => format!("root:{pw}"),
@@ -423,7 +422,6 @@ fn open_file_default(path: &Path) {
     }
     let _ = cmd.spawn();
 }
-
 
 impl MokaApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -674,7 +672,11 @@ impl MokaApp {
                 }
                 Err(e) => {
                     let m = format!("{e:#}");
-                    write_app_log(layout.root_path(), "ERROR", &format!("{id} 修改密码失败: {m}"));
+                    write_app_log(
+                        layout.root_path(),
+                        "ERROR",
+                        &format!("{id} 修改密码失败: {m}"),
+                    );
                     m
                 }
             };
@@ -711,7 +713,11 @@ impl MokaApp {
 
     fn set_toast(&self, msg: impl Into<String>) {
         let text = msg.into();
-        let level = if text.contains("失败") || text.contains("错误") || text.contains("无效") || text.contains("无法") {
+        let level = if text.contains("失败")
+            || text.contains("错误")
+            || text.contains("无效")
+            || text.contains("无法")
+        {
             "ERROR"
         } else {
             "INFO"
@@ -815,12 +821,26 @@ impl MokaApp {
                     let count = list.len();
                     *catalog.lock().unwrap_or_else(|e| e.into_inner()) = list;
                     let m = format!("在线软件源更新成功（共 {count} 个组件）");
-                    write_app_log(save_to.parent().and_then(|p| p.parent()).unwrap_or(Path::new(".")), "INFO", &m);
+                    write_app_log(
+                        save_to
+                            .parent()
+                            .and_then(|p| p.parent())
+                            .unwrap_or(Path::new(".")),
+                        "INFO",
+                        &m,
+                    );
                     m
                 }
                 Err(e) => {
                     let m = format!("在线更新失败: {e:#}");
-                    write_app_log(save_to.parent().and_then(|p| p.parent()).unwrap_or(Path::new(".")), "ERROR", &m);
+                    write_app_log(
+                        save_to
+                            .parent()
+                            .and_then(|p| p.parent())
+                            .unwrap_or(Path::new(".")),
+                        "ERROR",
+                        &m,
+                    );
                     m
                 }
             };
@@ -844,8 +864,7 @@ impl MokaApp {
         let shared = self.shared.clone();
         self.rt.spawn_blocking(move || {
             let ports = list_listening_ports().unwrap_or_default();
-            let hosts =
-                read_hosts_file().unwrap_or_else(|e| format!("读取 Hosts 文件失败: {e}"));
+            let hosts = read_hosts_file().unwrap_or_else(|e| format!("读取 Hosts 文件失败: {e}"));
             if let Ok(mut s) = shared.lock() {
                 s.latest_ports = Some(ports);
                 s.latest_hosts = Some(hosts);
@@ -982,7 +1001,11 @@ impl MokaApp {
         let root = self.layout.root_path().to_path_buf();
         let shared = self.shared.clone();
         self.rt.spawn_blocking(move || {
-            write_app_log(&root, "INFO", &format!("开始卸载 {name} ({})", dir.display()));
+            write_app_log(
+                &root,
+                "INFO",
+                &format!("开始卸载 {name} ({})", dir.display()),
+            );
             let res = safe_remove_app_dir(&dir);
             let toast_text = match res {
                 Ok(()) => {
@@ -1196,8 +1219,7 @@ impl MokaApp {
         if let Some(ref view) = self.config_editor_view {
             if view.manifest.config_kind.as_deref() == Some("nginx") {
                 let app_dir = self.layout.app_dir(&view.manifest.id);
-                if let Err(e) =
-                    validate_nginx_config_text(&app_dir, path, &self.config_editor_text)
+                if let Err(e) = validate_nginx_config_text(&app_dir, path, &self.config_editor_text)
                 {
                     self.set_toast(format!("{e:#}"));
                     return false;
@@ -1272,19 +1294,18 @@ impl MokaApp {
 
     fn open_logs(&mut self, view: &SoftwareStatusView) {
         self.log_target_id = Some(view.manifest.id.clone());
-        self.log_target_title = format!("{} {} 实时日志", view.manifest.name, view.manifest.version);
+        self.log_target_title =
+            format!("{} {} 实时日志", view.manifest.name, view.manifest.version);
         let log_file = self.layout.log_file(&view.manifest.id);
-        self.log_lines = self.process_mgr.load_persisted_logs(&view.manifest.id, &log_file);
+        self.log_lines = self
+            .process_mgr
+            .load_persisted_logs(&view.manifest.id, &log_file);
         self.log_filter.clear();
         self.log_level_filter = LogLevelFilter::All;
         self.last_log_poll = Instant::now();
     }
 
-    fn sync_sites_and_reload(
-        &self,
-        sync_domain_to_hosts: Option<String>,
-        ctx: egui::Context,
-    ) {
+    fn sync_sites_and_reload(&self, sync_domain_to_hosts: Option<String>, ctx: egui::Context) {
         let _ = save_sites(self.layout.root_path(), &self.sites);
         let nginx_view = self
             .software_views
@@ -1310,21 +1331,16 @@ impl MokaApp {
             let vhosts_dir = conf_dir.join("vhosts");
             let sites_data_root = layout.root_path().join("data").join("sites");
 
-            let sync_res = ensure_service_config(
-                Some("nginx"),
-                &app_dir,
-                &conf_dir,
-                &data_dir,
-                nginx_port,
-            )
-            .and_then(|opt| {
-                let conf_path = opt.unwrap_or_else(|| conf_dir.join("nginx.conf"));
-                sync_nginx_vhosts(&conf_path, &vhosts_dir, &sites_data_root, &sites)?;
-                if nginx_running {
-                    reload_nginx(&app_dir, &conf_path)?;
-                }
-                Ok(())
-            });
+            let sync_res =
+                ensure_service_config(Some("nginx"), &app_dir, &conf_dir, &data_dir, nginx_port)
+                    .and_then(|opt| {
+                        let conf_path = opt.unwrap_or_else(|| conf_dir.join("nginx.conf"));
+                        sync_nginx_vhosts(&conf_path, &vhosts_dir, &sites_data_root, &sites)?;
+                        if nginx_running {
+                            reload_nginx(&app_dir, &conf_path)?;
+                        }
+                        Ok(())
+                    });
 
             // 按需将站点域名写入 Windows Hosts（127.0.0.1 <domain>）
             let mut hosts_note = String::new();
@@ -1352,7 +1368,8 @@ impl MokaApp {
                                     hosts_note = format!("，已写入 Hosts ({clean})");
                                 }
                                 Err(_) => {
-                                    hosts_note = "（Hosts 写入未授权，可稍后在工具箱手动添加）".to_string();
+                                    hosts_note =
+                                        "（Hosts 写入未授权，可稍后在工具箱手动添加）".to_string();
                                 }
                             }
                         }
@@ -1552,7 +1569,9 @@ impl MokaApp {
                         }
                         s.ca_busy = true;
                     }
-                    self.set_toast("正在安装 Moka Local Dev CA，请在系统弹窗中点击「是」确认信任...");
+                    self.set_toast(
+                        "正在安装 Moka Local Dev CA，请在系统弹窗中点击「是」确认信任...",
+                    );
                     self.rt.spawn_blocking(move || {
                         let ssl_dir = layout.root_path().join("ssl");
                         let res = ensure_local_root_ca(&ssl_dir)
@@ -1624,14 +1643,22 @@ impl MokaApp {
                     });
                 }
                 UiAction::OpenDbBackup(svc) => {
-                    let bdir = self.layout.root_path().join("backups").join(&svc.manifest.id);
+                    let bdir = self
+                        .layout
+                        .root_path()
+                        .join("backups")
+                        .join(&svc.manifest.id);
                     self.backup_files = list_db_backups(&bdir);
                     self.backup_modal_svc = Some(svc);
                 }
                 UiAction::SetDevMirror(kind, use_china) => match set_dev_mirror(kind, use_china) {
                     Ok(path) => {
                         self.dev_mirrors = inspect_dev_mirrors();
-                        let mode_lbl = if use_china { "国内高速镜像" } else { "官方默认源" };
+                        let mode_lbl = if use_china {
+                            "国内高速镜像"
+                        } else {
+                            "官方默认源"
+                        };
                         write_app_log(
                             self.layout.root_path(),
                             "INFO",
@@ -1661,7 +1688,11 @@ impl MokaApp {
                         }
                     }
                     self.dev_mirrors = inspect_dev_mirrors();
-                    let mode_lbl = if use_china { "国内高速镜像" } else { "官方默认源" };
+                    let mode_lbl = if use_china {
+                        "国内高速镜像"
+                    } else {
+                        "官方默认源"
+                    };
                     if errs.is_empty() {
                         write_app_log(
                             self.layout.root_path(),
@@ -2440,8 +2471,6 @@ impl eframe::App for MokaApp {
         std::process::exit(0);
     }
 }
-
-
 
 fn main() -> eframe::Result<()> {
     // 单实例保护：若已有 Moka 实例运行，则直接唤醒旧窗口并退出

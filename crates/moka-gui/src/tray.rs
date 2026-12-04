@@ -89,9 +89,7 @@ impl SystemTray {
                                     }
                                     restore_window(&ctx);
                                 }
-                                MouseButton::Right
-                                    if panel_flag_clone.load(Ordering::Relaxed) =>
-                                {
+                                MouseButton::Right if panel_flag_clone.load(Ordering::Relaxed) => {
                                     if let Ok(mut q) = cmds_clone.lock() {
                                         q.push(TrayCommand::TogglePopover(position.x, position.y));
                                     }
@@ -116,10 +114,8 @@ impl SystemTray {
                                 let cmds = cmds_clone.clone();
                                 let c = ctx.clone();
                                 rt.spawn(async move {
-                                    let cat_snap = cat
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .clone();
+                                    let cat_snap =
+                                        cat.lock().unwrap_or_else(|e| e.into_inner()).clone();
                                     mgr.stop_all_graceful(&lay, &cat_snap).await;
                                     if let Ok(mut q) = cmds.lock() {
                                         q.push(TrayCommand::StoppedAll);
@@ -131,10 +127,8 @@ impl SystemTray {
                                 if stop_flag_clone.load(Ordering::Relaxed) {
                                     let mgr = process_mgr.clone();
                                     let lay = layout.clone();
-                                    let cat_snap = catalog
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .clone();
+                                    let cat_snap =
+                                        catalog.lock().unwrap_or_else(|e| e.into_inner()).clone();
                                     rt.block_on(async move {
                                         mgr.stop_all_graceful(&lay, &cat_snap).await;
                                     });

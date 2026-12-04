@@ -1,0 +1,33 @@
+name: CI
+
+# 每次 push 与 PR 都跑一遍格式 / 静态检查 / 单元测试，
+# 保证 README 里 `cargo test --workspace`、`cargo build --release` 的说法始终成立。
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    name: fmt / clippy / test
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: 缓存 cargo 产物
+        uses: Swatinem/rust-cache@v2
+
+      - name: 格式检查
+        run: cargo fmt --all -- --check
+
+      - name: Clippy 静态检查
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: 单元测试
+        run: cargo test --workspace

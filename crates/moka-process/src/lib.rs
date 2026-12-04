@@ -255,7 +255,10 @@ impl ProcessManager {
 
         // MSYS2 编译版 Redis 将 Windows 盘符路径视为相对路径，使用相对 POSIX 路径可 100% 兼容任意盘符与中文用户名
         let effective_conf = if manifest.config_kind.as_deref() == Some("redis") {
-            Some(PathBuf::from(format!("../../conf/{}/redis.conf", manifest.id)))
+            Some(PathBuf::from(format!(
+                "../../conf/{}/redis.conf",
+                manifest.id
+            )))
         } else {
             conf_file.clone()
         };
@@ -426,7 +429,12 @@ impl ProcessManager {
             moka_sys::stop_processes_in_dir(&app_dir_clean);
         })
         .await;
-        Self::append_log(&self.logs, Some(&log_file), &manifest.id, "服务已停止".into());
+        Self::append_log(
+            &self.logs,
+            Some(&log_file),
+            &manifest.id,
+            "服务已停止".into(),
+        );
         Ok(())
     }
 
@@ -871,7 +879,9 @@ pub fn reload_nginx(app_dir: &Path, conf_path: &Path) -> Result<()> {
     if reload_out.status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&reload_out.stderr).trim().to_string();
+        let stderr = String::from_utf8_lossy(&reload_out.stderr)
+            .trim()
+            .to_string();
         Err(anyhow!("Nginx 热重载失败: {stderr}"))
     }
 }
@@ -898,9 +908,7 @@ pub fn list_db_backups(backup_dir: &Path) -> Vec<DbBackupFile> {
         let Ok(meta) = entry.metadata() else {
             continue;
         };
-        let modified = meta
-            .modified()
-            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
         let dt: chrono::DateTime<chrono::Local> = modified.into();
         let file_name = path
             .file_name()
@@ -943,17 +951,20 @@ pub fn backup_database(
     let ts = chrono::Local::now().format("%Y%m%d_%H%M%S");
     let safe_label: String = db_label
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let out_path = backup_dir.join(format!("{safe_label}_{ts}.sql"));
 
     let mut cmd = match config_kind {
         "mysql" => {
-            let dump_exe = find_first_exe(
-                app_dir,
-                &["bin/mysqldump.exe", "bin/mariadb-dump.exe"],
-            )
-            .ok_or_else(|| anyhow!("未找到 mysqldump.exe / mariadb-dump.exe"))?;
+            let dump_exe = find_first_exe(app_dir, &["bin/mysqldump.exe", "bin/mariadb-dump.exe"])
+                .ok_or_else(|| anyhow!("未找到 mysqldump.exe / mariadb-dump.exe"))?;
             let mut c = std::process::Command::new(dump_exe);
             c.args([
                 "-h",
@@ -974,11 +985,9 @@ pub fn backup_database(
             c
         }
         "postgres" => {
-            let dump_exe = find_first_exe(
-                app_dir,
-                &["pgsql/bin/pg_dumpall.exe", "bin/pg_dumpall.exe"],
-            )
-            .ok_or_else(|| anyhow!("未找到 pg_dumpall.exe"))?;
+            let dump_exe =
+                find_first_exe(app_dir, &["pgsql/bin/pg_dumpall.exe", "bin/pg_dumpall.exe"])
+                    .ok_or_else(|| anyhow!("未找到 pg_dumpall.exe"))?;
             let mut c = std::process::Command::new(dump_exe);
             c.args([
                 "-h",
@@ -1035,11 +1044,8 @@ pub fn restore_database(
     }
     match config_kind {
         "mysql" => {
-            let mysql_exe = find_first_exe(
-                app_dir,
-                &["bin/mysql.exe", "bin/mariadb.exe"],
-            )
-            .ok_or_else(|| anyhow!("未找到 mysql.exe / mariadb.exe"))?;
+            let mysql_exe = find_first_exe(app_dir, &["bin/mysql.exe", "bin/mariadb.exe"])
+                .ok_or_else(|| anyhow!("未找到 mysql.exe / mariadb.exe"))?;
             let file = std::fs::File::open(sql_file)?;
             let mut cmd = std::process::Command::new(mysql_exe);
             cmd.args([
@@ -1069,11 +1075,8 @@ pub fn restore_database(
             }
         }
         "postgres" => {
-            let psql_exe = find_first_exe(
-                app_dir,
-                &["pgsql/bin/psql.exe", "bin/psql.exe"],
-            )
-            .ok_or_else(|| anyhow!("未找到 psql.exe"))?;
+            let psql_exe = find_first_exe(app_dir, &["pgsql/bin/psql.exe", "bin/psql.exe"])
+                .ok_or_else(|| anyhow!("未找到 psql.exe"))?;
             let mut cmd = std::process::Command::new(psql_exe);
             cmd.args([
                 "-h",

@@ -385,7 +385,9 @@ fn format_properties(content: &str) -> Result<String, String> {
         }
         let split_pos = t.find('=').or_else(|| t.find(':'));
         let Some(pos) = split_pos else {
-            return Err(format!("第 {line_no} 行 Properties 配置缺少 '=' 或 ':'：{t}"));
+            return Err(format!(
+                "第 {line_no} 行 Properties 配置缺少 '=' 或 ':'：{t}"
+            ));
         };
         let key = t[..pos].trim();
         let val = t[pos + 1..].trim();
@@ -440,9 +442,16 @@ fn format_postgres(content: &str) -> Result<String, String> {
 enum XmlToken {
     Decl(String),
     Comment(String),
-    Open { name: String, raw: String, line: usize },
+    Open {
+        name: String,
+        raw: String,
+        line: usize,
+    },
     SelfClose(String),
-    Close { name: String, line: usize },
+    Close {
+        name: String,
+        line: usize,
+    },
     Text(String),
 }
 
@@ -732,11 +741,7 @@ fn format_env(content: &str) -> Result<String, String> {
             return Err(format!("第 {line_no} 行环境变量格式错误，缺少 '='：{t}"));
         };
         let key = k.trim();
-        if key.is_empty()
-            || !key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(format!("第 {line_no} 行环境变量名非法：'{key}'"));
         }
         out.push(format!("{key}={}", v.trim()));
@@ -789,16 +794,31 @@ mod tests {
         assert!(format_and_validate_config(Some("mysql"), "[mysqld]\nport = 3306\n").is_ok());
         assert!(format_and_validate_config(Some("mysql"), "[mysqld\nport=3306\n").is_err());
 
-        assert!(format_and_validate_config(Some("redis"), "port    6379\n").unwrap().contains("port 6379"));
+        assert!(format_and_validate_config(Some("redis"), "port    6379\n")
+            .unwrap()
+            .contains("port 6379"));
         assert!(format_and_validate_config(Some("redis"), "port abc\n").is_err());
 
-        assert!(format_and_validate_config(Some("nacos"), "server.port = 8848\n").unwrap().contains("server.port=8848"));
+        assert!(
+            format_and_validate_config(Some("nacos"), "server.port = 8848\n")
+                .unwrap()
+                .contains("server.port=8848")
+        );
         assert!(format_and_validate_config(Some("nacos"), "invalid_line_without_sep\n").is_err());
 
-        assert!(format_and_validate_config(Some("postgres"), "port=5432 # pg\n").unwrap().contains("port = 5432  # pg"));
-        assert!(format_and_validate_config(Some("postgres"), "timezone = 'Asia/Shanghai\n").is_err());
+        assert!(
+            format_and_validate_config(Some("postgres"), "port=5432 # pg\n")
+                .unwrap()
+                .contains("port = 5432  # pg")
+        );
+        assert!(
+            format_and_validate_config(Some("postgres"), "timezone = 'Asia/Shanghai\n").is_err()
+        );
 
-        assert!(format_and_validate_config(Some("mailpit"), "MP_UI_BIND_ADDR = 127.0.0.1:8025\n").is_ok());
+        assert!(
+            format_and_validate_config(Some("mailpit"), "MP_UI_BIND_ADDR = 127.0.0.1:8025\n")
+                .is_ok()
+        );
         assert!(format_and_validate_config(Some("mailpit"), "BAD KEY=123\n").is_err());
     }
 }

@@ -15,33 +15,41 @@ pub fn render_visual_config_form(
 
     let section_title = |ui: &mut egui::Ui, title: &str| {
         ui.add_space(4.0);
-        ui.label(RichText::new(title).strong().size(13.0).color(p.accent_text));
+        ui.label(
+            RichText::new(title)
+                .strong()
+                .size(13.0)
+                .color(p.accent_text),
+        );
         ui.add_space(4.0);
     };
 
-    let form_row = |ui: &mut egui::Ui,
-                    label: &str,
-                    desc: &str,
-                    add_ctrl: &mut dyn FnMut(&mut egui::Ui)| {
-        Frame::new()
-            .fill(p.bg_card_alt)
-            .stroke(Stroke::new(1.0_f32, p.border_subtle))
-            .corner_radius(CornerRadius::same(10))
-            .inner_margin(Margin::symmetric(14, 10))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width() - 6.0);
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new(label).strong().size(13.0).color(p.text_primary));
-                        ui.label(RichText::new(desc).size(11.5).color(p.text_muted));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        add_ctrl(ui);
+    let form_row =
+        |ui: &mut egui::Ui, label: &str, desc: &str, add_ctrl: &mut dyn FnMut(&mut egui::Ui)| {
+            Frame::new()
+                .fill(p.bg_card_alt)
+                .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::symmetric(14, 10))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width() - 6.0);
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(label)
+                                    .strong()
+                                    .size(13.0)
+                                    .color(p.text_primary),
+                            );
+                            ui.label(RichText::new(desc).size(11.5).color(p.text_muted));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            add_ctrl(ui);
+                        });
                     });
                 });
-            });
-        ui.add_space(6.0);
-    };
+            ui.add_space(6.0);
+        };
 
     let toggle_pills = |ui: &mut egui::Ui, val: &mut bool, off_lbl: &str, on_lbl: &str| -> bool {
         let mut hit = false;
@@ -595,8 +603,15 @@ pub fn render_visual_config_form(
                     "快速生成本地自签名证书",
                     "零命令自动生成含 localhost / 127.0.0.1 与当前域名的 PEM 证书与私钥",
                     &mut |ui| {
-                        if soft_button(ui, "一键生成本地证书", p.accent_soft, p.accent_text, 128.0, true)
-                            .clicked()
+                        if soft_button(
+                            ui,
+                            "一键生成本地证书",
+                            p.accent_soft,
+                            p.accent_text,
+                            128.0,
+                            true,
+                        )
+                        .clicked()
                         {
                             match generate_local_ssl_cert(ssl_dir, server_name) {
                                 Ok((cpath, kpath)) => {
@@ -646,8 +661,15 @@ pub fn render_visual_config_form(
                         .color(p.accent_text),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if soft_button(ui, "+ 新增代理规则", p.accent_soft, p.accent_text, 108.0, true)
-                        .clicked()
+                    if soft_button(
+                        ui,
+                        "+ 新增代理规则",
+                        p.accent_soft,
+                        p.accent_text,
+                        108.0,
+                        true,
+                    )
+                    .clicked()
                     {
                         let next_idx = proxy_rules.len() + 1;
                         let default_prefix = if next_idx == 1 {
@@ -739,16 +761,12 @@ pub fn render_visual_config_form(
                             });
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new("路径前缀").size(11.5).color(p.text_muted),
-                                );
+                                ui.label(RichText::new("路径前缀").size(11.5).color(p.text_muted));
                                 if styled_search_input(ui, p, &mut rule.prefix, "/api/", 150.0) {
                                     changed = true;
                                 }
                                 ui.add_space(8.0);
-                                ui.label(
-                                    RichText::new("目标地址").size(11.5).color(p.text_muted),
-                                );
+                                ui.label(RichText::new("目标地址").size(11.5).color(p.text_muted));
                                 let rem = (ui.available_width() - 4.0).max(180.0);
                                 if styled_search_input(
                                     ui,
@@ -868,7 +886,8 @@ pub fn render_visual_config_form(
                     "数据库密码 (db.password.0)",
                     "空密码可直接留空",
                     &mut |ui| {
-                        if styled_search_input(ui, p, mysql_password, "留空表示无密码", 180.0) {
+                        if styled_search_input(ui, p, mysql_password, "留空表示无密码", 180.0)
+                        {
                             changed = true;
                         }
                     },
@@ -900,7 +919,11 @@ pub fn render_visual_config_form(
                 "监听地址 (listen_addresses)",
                 "localhost 仅本机可连，* 允许局域网其他设备连接",
                 &mut |ui| {
-                    if option_pills(ui, listen_addresses, &[("localhost", "仅本机"), ("*", "局域网 (*)")]) {
+                    if option_pills(
+                        ui,
+                        listen_addresses,
+                        &[("localhost", "仅本机"), ("*", "局域网 (*)")],
+                    ) {
                         changed = true;
                     }
                 },
@@ -1170,4 +1193,3 @@ pub fn render_visual_config_form(
 
     changed
 }
-

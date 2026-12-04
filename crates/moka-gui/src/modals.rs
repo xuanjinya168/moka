@@ -564,7 +564,8 @@ impl MokaApp {
                                     if secondary_button(ui, p, "复制", 60.0, true).clicked() {
                                         do_copy = true;
                                     }
-                                    if secondary_button(ui, p, "打开文件", 78.0, true).clicked() {
+                                    if secondary_button(ui, p, "打开文件", 78.0, true).clicked()
+                                    {
                                         do_open_file = true;
                                     }
                                 });
@@ -611,14 +612,14 @@ impl MokaApp {
                                                     .inner_margin(Margin::symmetric(12, 4))
                                                     .show(ui, |ui| {
                                                         ui.label(
-                                                            RichText::new(lbl)
-                                                                .size(12.0)
-                                                                .color(fg),
+                                                            RichText::new(lbl).size(12.0).color(fg),
                                                         );
                                                     })
                                                     .response
                                                     .interact(egui::Sense::click())
-                                                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                                                    .on_hover_cursor(
+                                                        egui::CursorIcon::PointingHand,
+                                                    );
                                                 if r.clicked() {
                                                     self.log_level_filter = lvl;
                                                 }
@@ -660,8 +661,7 @@ impl MokaApp {
                                         LogLevelFilter::Errors => is_error_log(l),
                                         LogLevelFilter::Warnings => is_warn_log(l),
                                     };
-                                    pass_lvl
-                                        && (kw.is_empty() || l.to_lowercase().contains(&kw))
+                                    pass_lvl && (kw.is_empty() || l.to_lowercase().contains(&kw))
                                 })
                                 .collect();
                             let display_start = filtered.len().saturating_sub(300);
@@ -833,7 +833,11 @@ impl MokaApp {
                                                     Stroke::new(1.0_f32, p.accent),
                                                 )
                                             } else {
-                                                (p.bg_card, p.text_secondary, Stroke::new(1.0_f32, p.border_subtle))
+                                                (
+                                                    p.bg_card,
+                                                    p.text_secondary,
+                                                    Stroke::new(1.0_f32, p.border_subtle),
+                                                )
                                             };
                                             if chip_button(
                                                 ui, &lbl, 12.0, bg, fg, stroke, 8, 88.0, 30.0,
@@ -967,7 +971,8 @@ impl MokaApp {
                                     if secondary_button(ui, p, "取消", 60.0, true).clicked() {
                                         do_close = true;
                                     }
-                                    if primary_button(ui, p, "保存并生效", 98.0, true).clicked() {
+                                    if primary_button(ui, p, "保存并生效", 98.0, true).clicked()
+                                    {
                                         do_save = true;
                                     }
                                 });
@@ -1020,10 +1025,12 @@ impl MokaApp {
 
                                     ui.add_space(10.0);
                                     ui.label(
-                                        RichText::new("静态网站根目录（留空自动生成默认演示页目录）")
-                                            .strong()
-                                            .size(12.0)
-                                            .color(p.text_primary),
+                                        RichText::new(
+                                            "静态网站根目录（留空自动生成默认演示页目录）",
+                                        )
+                                        .strong()
+                                        .size(12.0)
+                                        .color(p.text_primary),
                                     );
                                     ui.add_space(4.0);
                                     styled_search_input(
@@ -1043,16 +1050,21 @@ impl MokaApp {
                                                 .size(12.5)
                                                 .color(p.accent_text),
                                         );
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                            let (lbl, bg, fg) = if self.site_ssl_enabled {
-                                                ("已启用", p.accent, Color32::WHITE)
-                                            } else {
-                                                ("未启用", p.tag_bg, p.tag_text)
-                                            };
-                                            if soft_button(ui, lbl, bg, fg, 66.0, true).clicked() {
-                                                self.site_ssl_enabled = !self.site_ssl_enabled;
-                                            }
-                                        });
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                let (lbl, bg, fg) = if self.site_ssl_enabled {
+                                                    ("已启用", p.accent, Color32::WHITE)
+                                                } else {
+                                                    ("未启用", p.tag_bg, p.tag_text)
+                                                };
+                                                if soft_button(ui, lbl, bg, fg, 66.0, true)
+                                                    .clicked()
+                                                {
+                                                    self.site_ssl_enabled = !self.site_ssl_enabled;
+                                                }
+                                            },
+                                        );
                                     });
                                     if self.site_ssl_enabled {
                                         ui.add_space(6.0);
@@ -1122,30 +1134,33 @@ impl MokaApp {
                                                 .size(12.5)
                                                 .color(p.accent_text),
                                         );
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                            if soft_button(
-                                                ui,
-                                                "+ 新增规则",
-                                                p.accent_soft,
-                                                p.accent_text,
-                                                86.0,
-                                                true,
-                                            )
-                                            .clicked()
-                                            {
-                                                let n = self.site_proxy_rules.len() + 1;
-                                                self.site_proxy_rules.push(SiteProxyRule {
-                                                    prefix: if n == 1 {
-                                                        "/api/".into()
-                                                    } else {
-                                                        format!("/api{n}/")
-                                                    },
-                                                    target: "http://127.0.0.1:8080".into(),
-                                                    cors: true,
-                                                    websocket: false,
-                                                });
-                                            }
-                                        });
+                                        ui.with_layout(
+                                            Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                if soft_button(
+                                                    ui,
+                                                    "+ 新增规则",
+                                                    p.accent_soft,
+                                                    p.accent_text,
+                                                    86.0,
+                                                    true,
+                                                )
+                                                .clicked()
+                                                {
+                                                    let n = self.site_proxy_rules.len() + 1;
+                                                    self.site_proxy_rules.push(SiteProxyRule {
+                                                        prefix: if n == 1 {
+                                                            "/api/".into()
+                                                        } else {
+                                                            format!("/api{n}/")
+                                                        },
+                                                        target: "http://127.0.0.1:8080".into(),
+                                                        cors: true,
+                                                        websocket: false,
+                                                    });
+                                                }
+                                            },
+                                        );
                                     });
                                     ui.add_space(6.0);
                                     let mut rm_rule: Option<usize> = None;
@@ -1215,9 +1230,11 @@ impl MokaApp {
                                     ui.add_space(10.0);
                                     ui.checkbox(
                                         &mut self.site_sync_hosts,
-                                        RichText::new("保存时自动将 127.0.0.1 <域名> 写入 Windows Hosts")
-                                            .size(12.0)
-                                            .color(p.text_secondary),
+                                        RichText::new(
+                                            "保存时自动将 127.0.0.1 <域名> 写入 Windows Hosts",
+                                        )
+                                        .size(12.0)
+                                        .color(p.text_secondary),
                                     );
                                 });
                         });
@@ -1242,7 +1259,11 @@ impl MokaApp {
             if do_save {
                 let domain = self.site_domain_input.trim().to_string();
                 let port = self.site_port_input.trim().parse::<u16>().unwrap_or(0);
-                let ssl_port = self.site_ssl_port_input.trim().parse::<u16>().unwrap_or(443);
+                let ssl_port = self
+                    .site_ssl_port_input
+                    .trim()
+                    .parse::<u16>()
+                    .unwrap_or(443);
                 if domain.is_empty() {
                     self.set_toast("请输入站点域名（例如 api.local）");
                 } else if port == 0 {
@@ -1257,7 +1278,9 @@ impl MokaApp {
                         .site_editing_idx
                         .and_then(|i| self.sites.get(i))
                         .map(|s| s.id.clone())
-                        .unwrap_or_else(|| format!("site_{}", chrono::Local::now().timestamp_millis()));
+                        .unwrap_or_else(|| {
+                            format!("site_{}", chrono::Local::now().timestamp_millis())
+                        });
                     let cfg = SiteConfig {
                         id,
                         domain: domain.clone(),
@@ -1479,11 +1502,7 @@ impl MokaApp {
                 self.set_toast("已删除指定备份文件");
             }
             if do_create_backup {
-                let kind = db_svc
-                    .manifest
-                    .config_kind
-                    .clone()
-                    .unwrap_or_default();
+                let kind = db_svc.manifest.config_kind.clone().unwrap_or_default();
                 let app_dir = self.layout.app_dir(&db_svc.manifest.id);
                 let port = self
                     .effective_port(&db_svc)
@@ -1503,7 +1522,10 @@ impl MokaApp {
                     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
                     s.backup_busy = true;
                 }
-                self.set_toast(format!("正在导出 {} 全量 SQL 快照...", db_svc.manifest.name));
+                self.set_toast(format!(
+                    "正在导出 {} 全量 SQL 快照...",
+                    db_svc.manifest.name
+                ));
                 self.rt.spawn_blocking(move || {
                     let res = backup_database(&kind, &app_dir, port, &pwd, &bdir, &label);
                     let list = list_db_backups(&bdir);
@@ -1538,11 +1560,7 @@ impl MokaApp {
                 });
             }
             if let Some(restore_path) = do_restore_path {
-                let kind = db_svc
-                    .manifest
-                    .config_kind
-                    .clone()
-                    .unwrap_or_default();
+                let kind = db_svc.manifest.config_kind.clone().unwrap_or_default();
                 let app_dir = self.layout.app_dir(&db_svc.manifest.id);
                 let port = self
                     .effective_port(&db_svc)
@@ -1670,7 +1688,9 @@ impl MokaApp {
                     } else if self.tray_popover_ever_focused && focused == Some(false) {
                         close_popover = true;
                     }
-                    if vctx.input(|i| i.key_pressed(egui::Key::Escape) || i.viewport().close_requested()) {
+                    if vctx.input(|i| {
+                        i.key_pressed(egui::Key::Escape) || i.viewport().close_requested()
+                    }) {
                         close_popover = true;
                     }
 
@@ -1692,7 +1712,8 @@ impl MokaApp {
                                         Vec2::splat(22.0),
                                         egui::Sense::hover(),
                                     );
-                                    ui.painter().rect_filled(lr, CornerRadius::same(6), p.accent);
+                                    ui.painter()
+                                        .rect_filled(lr, CornerRadius::same(6), p.accent);
                                     ui.painter().text(
                                         Pos2::new(lr.center().x, lr.center().y - 0.5),
                                         egui::Align2::CENTER_CENTER,

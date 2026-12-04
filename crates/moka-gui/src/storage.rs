@@ -146,7 +146,6 @@ pub fn format_uptime(secs: u64) -> String {
     }
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServicePreset {
     pub name: String,
@@ -209,4 +208,3 @@ pub fn save_sites(root: &Path, sites: &[SiteConfig]) -> std::io::Result<()> {
     let json = serde_json::to_string_pretty(sites).unwrap_or_else(|_| "[]".into());
     std::fs::write(path, json)
 }
-
