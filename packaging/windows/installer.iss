@@ -38,7 +38,8 @@ OutputBaseFilename={#OutputBaseName}
 UninstallDisplayIcon={app}\moka.exe
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; Chocolatey 的 Inno Setup 6.7 不自带简体中文，语言文件放在脚本同目录。
+Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
