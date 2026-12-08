@@ -51,6 +51,9 @@ pub struct AppSettings {
     pub auto_start_preset: String,
     #[serde(default = "default_release_repo")]
     pub release_repo: String,
+    /// 启动后自动向 GitHub Releases 检查新版本。
+    #[serde(default = "default_true")]
+    pub auto_check_update: bool,
     #[serde(default)]
     pub db_passwords: HashMap<String, String>,
 }
@@ -74,6 +77,7 @@ impl Default for AppSettings {
             auto_start: false,
             auto_start_preset: String::new(),
             release_repo: default_release_repo(),
+            auto_check_update: true,
             db_passwords: HashMap::new(),
         }
     }

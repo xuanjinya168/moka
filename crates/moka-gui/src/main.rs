@@ -6,6 +6,7 @@ mod pages;
 mod storage;
 mod theme;
 mod tray;
+mod updater;
 mod widgets;
 
 use config_form::render_visual_config_form;
@@ -21,8 +22,8 @@ use moka_config::{
 };
 use moka_core::downloader::{download_and_extract_cancellable, DownloadProgress};
 use moka_core::manifest::{
-    builtin_catalog_json, check_latest_release, fetch_remote_catalog, load_catalog, ReleaseInfo,
-    SoftwareCategory, SoftwareManifest, SoftwareStatusView,
+    builtin_catalog_json, fetch_remote_catalog, load_catalog, SoftwareCategory, SoftwareManifest,
+    SoftwareStatusView,
 };
 use moka_core::RuntimeLayout;
 use moka_process::{
@@ -123,8 +124,6 @@ struct SharedAsyncState {
     latest_ports: Option<Vec<PortOccupancy>>,
     latest_hosts: Option<String>,
     catalog_updating: bool,
-    update_checking: bool,
-    update_result: Option<Result<ReleaseInfo, String>>,
     pwd_updating: bool,
     latest_db_pwd: Option<(String, String)>,
     ca_busy: bool,
@@ -232,7 +231,9 @@ struct MokaApp {
     backup_modal_svc: Option<SoftwareStatusView>,
     backup_files: Vec<DbBackupFile>,
     cache_size_bytes: u64,
-    update_status: Option<Result<ReleaseInfo, String>>,
+    updater: updater::Updater,
+    update_notified: Option<String>,
+    auto_check_update: bool,
 }
 
 fn default_runtime_root() -> PathBuf {
@@ -506,8 +507,6 @@ impl MokaApp {
                 latest_ports: None,
                 latest_hosts: None,
                 catalog_updating: false,
-                update_checking: false,
-                update_result: None,
                 pwd_updating: false,
                 latest_db_pwd: None,
                 ca_busy: false,
@@ -593,7 +592,9 @@ impl MokaApp {
             backup_modal_svc: None,
             backup_files: Vec::new(),
             cache_size_bytes,
-            update_status: None,
+            updater: updater::Updater::default(),
+            update_notified: None,
+            auto_check_update: app_settings.auto_check_update,
         }
     }
 
@@ -608,6 +609,7 @@ impl MokaApp {
             auto_start: self.auto_start,
             auto_start_preset: self.auto_start_preset.clone(),
             release_repo: self.release_repo_input.trim().to_string(),
+            auto_check_update: self.auto_check_update,
             db_passwords: self.db_passwords.clone(),
         };
         save_settings(self.layout.root_path(), &cfg);
@@ -688,27 +690,75 @@ impl MokaApp {
         });
     }
 
-    fn spawn_check_update(&mut self, ctx: egui::Context) {
+    fn tick_updater(&mut self, ctx: &egui::Context) {
         let repo = self.release_repo_input.trim().to_string();
-        self.persist_settings();
-        let shared = self.shared.clone();
-        if let Ok(mut s) = shared.lock() {
-            if s.update_checking {
-                return;
+        let root = self.layout.root_path().to_path_buf();
+        self.updater
+            .tick_auto_check(self.auto_check_update, &self.rt, ctx, &repo, &root);
+        match self.updater.status() {
+            updater::UpdateStatus::Available(info) => {
+                let key = format!("available:{}", info.version);
+                if self.update_notified.as_deref() != Some(key.as_str()) {
+                    self.update_notified = Some(key);
+                    let action = if info.can_download() {
+                        "可在「设置 → 关于与更新」中下载安装"
+                    } else {
+                        "可在「设置 → 关于与更新」中查看"
+                    };
+                    self.set_toast(format!("发现新版本 v{}，{action}", info.version));
+                }
             }
-            s.update_checking = true;
-            s.update_result = None;
+            updater::UpdateStatus::Ready { info, .. } => {
+                let key = format!("ready:{}", info.version);
+                if self.update_notified.as_deref() != Some(key.as_str()) {
+                    self.update_notified = Some(key);
+                    self.set_toast(format!(
+                        "v{} 已下载并校验，可在「设置 → 关于与更新」中安装并重启",
+                        info.version
+                    ));
+                }
+            }
+            _ => {}
         }
-        self.rt.spawn(async move {
-            let res = check_latest_release(&repo)
-                .await
-                .map_err(|e| format!("{e:#}"));
-            if let Ok(mut s) = shared.lock() {
-                s.update_checking = false;
-                s.update_result = Some(res);
+    }
+
+    /// 启动已校验的安装包后立刻退出。
+    /// 不走 `on_exit`，避免「退出时停止服务」把数据库和中间件一起关掉。
+    fn install_downloaded_update(
+        &mut self,
+        ctx: &egui::Context,
+        info: &updater::ReleaseInfo,
+        installer: &Path,
+    ) {
+        if self.updater.status().is_busy() {
+            return;
+        }
+        self.persist_settings();
+        self.updater
+            .set_status(ctx, updater::UpdateStatus::Installing(info.clone()));
+        match updater::launch_installer(installer) {
+            Ok(()) => {
+                write_app_log(
+                    self.layout.root_path(),
+                    "INFO",
+                    &format!(
+                        "已启动 v{} 安装程序，退出当前版本。托管服务保持运行",
+                        info.version
+                    ),
+                );
+                std::process::exit(0);
             }
-            ctx.request_repaint();
-        });
+            Err(e) => {
+                self.updater.set_status(
+                    ctx,
+                    updater::UpdateStatus::Ready {
+                        info: info.clone(),
+                        installer: installer.to_path_buf(),
+                    },
+                );
+                self.set_toast(format!("{e:#}"));
+            }
+        }
     }
 
     fn set_toast(&self, msg: impl Into<String>) {
@@ -1726,6 +1776,7 @@ impl eframe::App for MokaApp {
             apply_win11_rounded_corners();
             self.win_corners_applied = true;
         }
+        self.tick_updater(ctx);
         if !self.auto_preset_triggered {
             self.auto_preset_triggered = true;
             if !self.auto_start_preset.is_empty() {
@@ -1777,7 +1828,7 @@ impl eframe::App for MokaApp {
             }
         }
         let mut need_rebuild_ports = false;
-        let (downloads_snapshot, busy_snapshot, toast_snapshot, toolbox_loading, update_checking) = {
+        let (downloads_snapshot, busy_snapshot, toast_snapshot, toolbox_loading) = {
             let mut s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(views) = s.latest_views.take() {
                 self.software_views = views;
@@ -1791,9 +1842,6 @@ impl eframe::App for MokaApp {
                 self.host_entries = parse_hosts_entries(&hosts);
                 self.hosts_text = hosts;
                 self.hosts_dirty = false;
-            }
-            if let Some(upd) = s.update_result.take() {
-                self.update_status = Some(upd);
             }
             if let Some((db_id, new_pw)) = s.latest_db_pwd.take() {
                 if new_pw.is_empty() {
@@ -1827,7 +1875,6 @@ impl eframe::App for MokaApp {
                 s.busy_ids.clone(),
                 s.toast.clone(),
                 s.toolbox_loading,
-                s.update_checking,
             )
         };
 
@@ -1893,6 +1940,15 @@ impl eframe::App for MokaApp {
         }
         if !is_background && running_count > 0 {
             ctx.request_repaint_after(Duration::from_secs(4));
+        }
+        if let Some(delay) = self
+            .updater
+            .time_until_initial_auto_check(self.auto_check_update)
+        {
+            ctx.request_repaint_after(delay);
+        }
+        if self.updater.status().is_busy() {
+            ctx.request_repaint_after(Duration::from_millis(200));
         }
         let mut actions: Vec<UiAction> = Vec::new();
         let is_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
@@ -2423,13 +2479,9 @@ impl eframe::App for MokaApp {
                                                 toolbox_loading,
                                                 &mut actions,
                                             ),
-                                            NavTab::Settings => self.render_settings(
-                                                ui,
-                                                ctx,
-                                                p,
-                                                update_checking,
-                                                &mut actions,
-                                            ),
+                                            NavTab::Settings => {
+                                                self.render_settings(ui, ctx, p, &mut actions)
+                                            },
                                         }
                                         let content_h = ui.cursor().min.y - start_y;
                                         if content_h > viewport_h - 48.0 {

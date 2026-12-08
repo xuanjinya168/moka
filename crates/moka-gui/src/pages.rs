@@ -1518,7 +1518,6 @@ impl MokaApp {
         ui: &mut egui::Ui,
         ctx: &egui::Context,
         p: ThemePalette,
-        update_checking: bool,
         actions: &mut Vec<UiAction>,
     ) {
         match self.settings_tab {
@@ -2137,123 +2136,7 @@ impl MokaApp {
 
                 ui.add_space(12.0);
 
-                // 检查更新卡片
-                let mut trigger_check = false;
-                let mut open_release_url: Option<String> = None;
-                card_frame(ui, p, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new("版本更新检查")
-                            .strong()
-                            .size(14.5)
-                            .color(p.text_primary),
-                    );
-                    ui.add_space(4.0);
-                    ui.label(
-                        RichText::new("从 GitHub Releases 检查最新版本，也可以填入你自己 Fork 的仓库地址（格式 owner/repo）。")
-                            .size(12.0)
-                            .color(p.text_muted),
-                    );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        styled_search_input(
-                            ui,
-                            p,
-                            &mut self.release_repo_input,
-                            "owner/repo",
-                            240.0,
-                        );
-                        let lbl = if update_checking {
-                            "检查中..."
-                        } else {
-                            "检查更新"
-                        };
-                        if primary_button(ui, p, lbl, 96.0, !update_checking).clicked() {
-                            trigger_check = true;
-                        }
-                    });
-
-                    if let Some(ref res) = self.update_status {
-                        ui.add_space(10.0);
-                        match res {
-                            Ok(info) => {
-                                let remote = info.tag_name.trim_start_matches('v');
-                                let is_same = remote == APP_VERSION;
-                                Frame::new()
-                                    .fill(if is_same {
-                                        p.success_soft
-                                    } else {
-                                        p.accent_soft
-                                    })
-                                    .corner_radius(CornerRadius::same(8))
-                                    .inner_margin(Margin::symmetric(12, 10))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.horizontal(|ui| {
-                                            let msg = if is_same {
-                                                format!("当前已是最新版本 (v{APP_VERSION})")
-                                            } else {
-                                                format!(
-                                                    "发现新版本 {}（当前 v{APP_VERSION}）",
-                                                    info.tag_name
-                                                )
-                                            };
-                                            ui.label(RichText::new(msg).strong().size(12.5).color(
-                                                if is_same {
-                                                    p.success_text
-                                                } else {
-                                                    p.accent_text
-                                                },
-                                            ));
-                                            if !is_same && !info.html_url.is_empty() {
-                                                ui.with_layout(
-                                                    Layout::right_to_left(Align::Center),
-                                                    |ui| {
-                                                        if soft_button(
-                                                            ui,
-                                                            "前往下载",
-                                                            p.accent,
-                                                            Color32::WHITE,
-                                                            82.0,
-                                                            true,
-                                                        )
-                                                        .clicked()
-                                                        {
-                                                            open_release_url =
-                                                                Some(info.html_url.clone());
-                                                        }
-                                                    },
-                                                );
-                                            }
-                                        });
-                                        if !is_same && !info.body.trim().is_empty() {
-                                            ui.add_space(6.0);
-                                            let preview: String = info
-                                                .body
-                                                .lines()
-                                                .take(6)
-                                                .collect::<Vec<_>>()
-                                                .join("\n");
-                                            ui.label(
-                                                RichText::new(preview)
-                                                    .size(11.5)
-                                                    .color(p.text_secondary),
-                                            );
-                                        }
-                                    });
-                            }
-                            Err(err) => {
-                                ui.label(RichText::new(err).size(12.0).color(p.text_muted));
-                            }
-                        }
-                    }
-                });
-                if trigger_check {
-                    self.spawn_check_update(ctx.clone());
-                }
-                if let Some(url) = open_release_url {
-                    ctx.open_url(egui::OpenUrl::new_tab(url));
-                }
+                self.render_app_update_card(ui, ctx, p);
 
                 ui.add_space(12.0);
 
@@ -2297,6 +2180,212 @@ impl MokaApp {
                             ctx.open_url(egui::OpenUrl::new_tab(issues_url));
                         }
                     });
+                });
+            }
+        }
+    }
+
+    fn render_app_update_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, p: ThemePalette) {
+        use crate::updater::{is_installed_copy, UpdateStatus};
+
+        enum UpdateClick {
+            None,
+            Check,
+            Download,
+            Install,
+            OpenPage,
+            SetAuto(bool),
+        }
+
+        let status = self.updater.status();
+        let mut click = UpdateClick::None;
+        card_frame(ui, p, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("版本更新")
+                    .strong()
+                    .size(14.5)
+                    .color(p.text_primary),
+            );
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(
+                    "从 GitHub Releases 下载安装包，核对 SHA-256 后静默升级并重新打开。也可以填入自己 Fork 的仓库（格式 owner/repo）。升级不会停止已经运行的数据库和中间件。",
+                )
+                .size(12.0)
+                .color(p.text_muted),
+            );
+            ui.add_space(10.0);
+            styled_search_input(ui, p, &mut self.release_repo_input, "owner/repo", 240.0);
+            ui.add_space(8.0);
+
+            let (status_line, status_col) = match &status {
+                UpdateStatus::Idle => (String::new(), p.text_muted),
+                UpdateStatus::Checking => ("正在检查…".to_string(), p.text_muted),
+                UpdateStatus::UpToDate { checked_at } => (
+                    format!("当前已是最新版本（{checked_at} 检查）"),
+                    p.success_text,
+                ),
+                UpdateStatus::Available(info) => (
+                    format!("发现新版本 v{}（当前 v{APP_VERSION}）", info.version),
+                    p.accent_text,
+                ),
+                UpdateStatus::Downloading {
+                    info,
+                    downloaded,
+                    total,
+                } => {
+                    let mb = |b: u64| b as f64 / 1024.0 / 1024.0;
+                    let line = match total {
+                        Some(t) if *t > 0 => format!(
+                            "正在下载 v{} · {:.0}%（{:.1}/{:.1} MB）",
+                            info.version,
+                            *downloaded as f64 * 100.0 / *t as f64,
+                            mb(*downloaded),
+                            mb(*t)
+                        ),
+                        _ => format!("正在下载 v{} · {:.1} MB", info.version, mb(*downloaded)),
+                    };
+                    (line, p.text_muted)
+                }
+                UpdateStatus::Ready { info, .. } => (
+                    format!("v{} 已校验，可以安装并重启", info.version),
+                    p.success_text,
+                ),
+                UpdateStatus::Installing(info) => {
+                    (format!("正在安装 v{}…", info.version), p.text_muted)
+                }
+                UpdateStatus::Failed(msg) => (msg.clone(), p.danger_text),
+            };
+            if !status_line.is_empty() {
+                ui.label(RichText::new(status_line).size(12.5).color(status_col));
+                ui.add_space(8.0);
+            }
+            if let UpdateStatus::Downloading {
+                downloaded, total, ..
+            } = &status
+            {
+                let frac = match total {
+                    Some(t) if *t > 0 => *downloaded as f32 / *t as f32,
+                    _ => 0.0,
+                };
+                ui.add(egui::ProgressBar::new(frac).animate(true));
+                ui.add_space(8.0);
+            }
+
+            ui.horizontal(|ui| match &status {
+                UpdateStatus::Available(info) => {
+                    if info.can_download()
+                        && primary_button(ui, p, "下载更新", 96.0, true).clicked()
+                    {
+                        click = UpdateClick::Download;
+                    } else if !info.can_download()
+                        && primary_button(ui, p, "前往下载", 96.0, true).clicked()
+                    {
+                        click = UpdateClick::OpenPage;
+                    }
+                    if !info.html_url.is_empty()
+                        && secondary_button(ui, p, "发布页面", 96.0, true).clicked()
+                    {
+                        click = UpdateClick::OpenPage;
+                    }
+                }
+                UpdateStatus::Ready { info, .. } => {
+                    if primary_button(ui, p, "安装并重启", 110.0, true).clicked() {
+                        click = UpdateClick::Install;
+                    }
+                    if !info.html_url.is_empty()
+                        && secondary_button(ui, p, "发布页面", 96.0, true).clicked()
+                    {
+                        click = UpdateClick::OpenPage;
+                    }
+                }
+                UpdateStatus::Installing(_) => {
+                    let _ = primary_button(ui, p, "正在安装…", 110.0, false);
+                }
+                UpdateStatus::Checking | UpdateStatus::Downloading { .. } => {
+                    let _ = primary_button(ui, p, "请稍候…", 96.0, false);
+                }
+                UpdateStatus::Idle | UpdateStatus::UpToDate { .. } | UpdateStatus::Failed(_) => {
+                    if primary_button(ui, p, "检查更新", 96.0, true).clicked() {
+                        click = UpdateClick::Check;
+                    }
+                }
+            });
+
+            ui.add_space(12.0);
+            ui.label(
+                RichText::new("自动检查更新")
+                    .strong()
+                    .size(12.5)
+                    .color(p.text_primary),
+            );
+            if !is_installed_copy() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("当前不是安装版。升级时会安装到当前用户目录。")
+                        .size(12.0)
+                        .color(p.text_muted),
+                );
+            }
+            ui.add_space(8.0);
+            let cur_auto = if self.auto_check_update { 1 } else { 0 };
+            if let Some(pick) = segmented_choice(
+                ui,
+                p,
+                "settings_auto_update",
+                &["关闭", "开启（推荐）"],
+                cur_auto,
+            ) {
+                click = UpdateClick::SetAuto(pick == 1);
+            }
+        });
+
+        match click {
+            UpdateClick::None => {}
+            UpdateClick::Check => {
+                self.persist_settings();
+                let repo = self.release_repo_input.trim().to_string();
+                let root = self.layout.root_path().to_path_buf();
+                self.updater.check(&self.rt, ctx, &repo, &root, false);
+            }
+            UpdateClick::Download => {
+                if let UpdateStatus::Available(info) = status {
+                    let root = self.layout.root_path().to_path_buf();
+                    self.updater.download(&self.rt, ctx, info, &root);
+                }
+            }
+            UpdateClick::Install => {
+                if let UpdateStatus::Ready { info, installer } = status {
+                    self.install_downloaded_update(ctx, &info, &installer);
+                }
+            }
+            UpdateClick::OpenPage => {
+                let url = match &status {
+                    UpdateStatus::Available(info) | UpdateStatus::Installing(info) => {
+                        info.html_url.clone()
+                    }
+                    UpdateStatus::Downloading { info, .. } | UpdateStatus::Ready { info, .. } => {
+                        info.html_url.clone()
+                    }
+                    _ => String::new(),
+                };
+                if !url.is_empty() {
+                    ctx.open_url(egui::OpenUrl::new_tab(url));
+                }
+            }
+            UpdateClick::SetAuto(enabled) => {
+                self.auto_check_update = enabled;
+                self.persist_settings();
+                if enabled {
+                    let repo = self.release_repo_input.trim().to_string();
+                    let root = self.layout.root_path().to_path_buf();
+                    self.updater.trigger_check_now(&self.rt, ctx, &repo, &root);
+                }
+                self.set_toast(if enabled {
+                    "已开启自动检查更新"
+                } else {
+                    "已关闭自动检查更新"
                 });
             }
         }

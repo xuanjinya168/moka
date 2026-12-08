@@ -1997,23 +1997,26 @@ dependencies = [
 
 [[package]]
 name = "moka"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
  "eframe",
  "moka-config",
  "moka-core",
  "moka-process",
  "moka-sys",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tray-icon",
 ]
 
 [[package]]
 name = "moka-config"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "rcgen",
@@ -2022,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "moka-core"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -2036,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "moka-process"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2050,7 +2053,7 @@ dependencies = [
 
 [[package]]
 name = "moka-sys"
-version = "0.1.0-beta.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -3164,6 +3167,17 @@ name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest",
+]
+
+[[package]]
+name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
