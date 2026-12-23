@@ -25,8 +25,8 @@ DefaultDirName={localappdata}\Programs\Moka
 DefaultGroupName=Moka
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 PrivilegesRequired=lowest
 Compression=lzma2/max
 SolidCompression=yes
@@ -35,6 +35,7 @@ CloseApplications=yes
 RestartApplications=no
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseName}
+SetupIconFile=..\..\crates\moka-gui\assets\app.ico
 UninstallDisplayIcon={app}\moka.exe
 
 [Languages]

@@ -56,11 +56,13 @@ Compress-Archive -Path (Join-Path $StageDir "*") -DestinationPath $ZipPath -Comp
 Write-Host "==> Created portable archive: $ZipPath" -ForegroundColor Green
 
 $IsccCandidates = @(
-    (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-    "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) }
+    @(
+        (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) }
+)
 
 $SetupBaseName = "moka-v$Version-windows-x64-setup"
 $SetupPath = Join-Path $DistDir "$SetupBaseName.exe"

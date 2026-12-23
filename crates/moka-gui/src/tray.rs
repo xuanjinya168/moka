@@ -1,187 +1,239 @@
-use crate::storage::TrayStyle;
-use crate::theme::build_moka_icon;
-use eframe::egui;
-use moka_core::manifest::SoftwareManifest;
-use moka_core::RuntimeLayout;
-use moka_process::ProcessManager;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use super::*;
+use rune::{SharedWindowSpec, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
+use widgets::*;
 
-#[derive(Debug, Clone)]
-pub enum TrayCommand {
-    ShowMain,
-    TogglePopover(f64, f64),
-    StoppedAll,
+fn menu(style: TrayStyle) -> Vec<TrayItem> {
+    if style == TrayStyle::Panel {
+        return vec![];
+    }
+    vec![
+        TrayItem::action("show", "打开 Moka"),
+        TrayItem::Separator,
+        TrayItem::action("stop", "停止全部服务"),
+        TrayItem::action("quit", "彻底退出"),
+    ]
 }
 
-pub struct SystemTray {
-    tray: Option<TrayIcon>,
-    stop_on_exit_flag: Arc<AtomicBool>,
-    use_panel_flag: Arc<AtomicBool>,
-    pending_cmds: Arc<Mutex<Vec<TrayCommand>>>,
+const SIZE: (f32, f32) = (354., 454.);
+
+fn panel_position(rect: Option<[i32; 4]>) -> Option<(i32, i32)> {
+    let displays = rune::displays();
+    let [x, y, w, h] = rect.unwrap_or_default();
+    let d = displays
+        .iter()
+        .find(|d| {
+            x >= d.position.0
+                && y >= d.position.1
+                && x < d.position.0 + d.size.0 as i32
+                && y < d.position.1 + d.size.1 as i32
+        })
+        .or_else(|| displays.first())?;
+    let ((left, top), (width, height)) = d.work_area();
+    let pw = (SIZE.0 as f64 * d.scale).round() as i32;
+    let ph = (SIZE.1 as f64 * d.scale).round() as i32;
+    let right = left + width as i32;
+    let bottom = top + height as i32;
+    let px = if rect.is_some() {
+        x + w / 2 - pw / 2
+    } else {
+        right - pw
+    };
+    let py = if rect.is_none() {
+        bottom - ph
+    } else if y - ph - 8 >= top {
+        y - ph - 8
+    } else {
+        y + h + 8
+    };
+    Some((
+        px.clamp(left + 8, (right - pw - 8).max(left + 8)),
+        py.clamp(top + 8, (bottom - ph - 8).max(top + 8)),
+    ))
 }
 
-fn build_native_menu() -> Menu {
-    let menu = Menu::new();
-    let item_show = MenuItem::with_id("moka_show", "打开 Moka", true, None);
-    let item_stop = MenuItem::with_id("moka_stop_all", "停止全部服务", true, None);
-    let item_quit = MenuItem::with_id("moka_quit", "彻底退出", true, None);
-    let _ = menu.append(&item_show);
-    let _ = menu.append(&PredefinedMenuItem::separator());
-    let _ = menu.append(&item_stop);
-    let _ = menu.append(&item_quit);
-    menu
-}
-
-impl SystemTray {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        ctx: egui::Context,
-        rt: Arc<tokio::runtime::Runtime>,
-        layout: Arc<RuntimeLayout>,
-        catalog: Arc<Mutex<Vec<SoftwareManifest>>>,
-        process_mgr: Arc<ProcessManager>,
-        stop_on_exit: bool,
-        initial_style: TrayStyle,
-    ) -> Self {
-        let stop_on_exit_flag = Arc::new(AtomicBool::new(stop_on_exit));
-        let use_panel_flag = Arc::new(AtomicBool::new(initial_style == TrayStyle::Panel));
-        let pending_cmds = Arc::new(Mutex::new(Vec::new()));
-
-        let icon_data = build_moka_icon();
-        let tray_icon = Icon::from_rgba(icon_data.rgba, icon_data.width, icon_data.height).ok();
-
-        let tray = tray_icon.and_then(|ic| {
-            let mut builder = TrayIconBuilder::new()
-                .with_tooltip("Moka — 本地开发环境管理器")
-                .with_icon(ic)
-                .with_menu_on_left_click(false);
-            if initial_style == TrayStyle::Menu {
-                builder = builder.with_menu(Box::new(build_native_menu()));
-            }
-            builder.build().ok()
+impl MokaApp {
+    pub(super) fn install_tray(&mut self) {
+        if self.tray.is_some() {
+            return;
+        }
+        let app = self.wake.app.clone();
+        let spec = TraySpec::new(
+            "dev.moka.desktop",
+            "Moka",
+            TrayIcon::rgba(32, 32, theme::build_moka_icon()),
+        )
+        .tooltip("Moka · 本地开发环境管理器")
+        .menu(menu(self.tray_style));
+        match Tray::new(spec, move |event| match event {
+            TrayEvent::Activate { .. } => app.open(),
+            TrayEvent::MenuOpened => app.update(|s, _| {
+                if s.tray_style == TrayStyle::Panel {
+                    s.toggle_panel();
+                }
+            }),
+            TrayEvent::Menu(id) => match id.as_str() {
+                "show" => app.open(),
+                "stop" => app.update(|s, _| s.stop_from_tray()),
+                "quit" => app.request_quit(),
+                _ => {}
+            },
+            _ => {}
+        }) {
+            Ok(tray) => self.tray = Some(tray),
+            Err(e) => self.set_toast(format!("系统托盘不可用，关闭窗口将退出应用。{e}")),
+        }
+    }
+    pub(super) fn change_tray(&mut self, style: TrayStyle) {
+        self.tray_style = style;
+        if let Some(t) = &self.tray {
+            t.set_menu(menu(style));
+        }
+        if let Some(p) = self.panel.take() {
+            p.close();
+        }
+        self.persist_settings();
+    }
+    fn stop_from_tray(&self) {
+        let mgr = self.process_mgr.clone();
+        let layout = self.layout.clone();
+        let catalog = self
+            .catalog
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let app = self.wake.app.clone();
+        self.rt.spawn(async move {
+            mgr.stop_all_graceful(&layout, &catalog).await;
+            app.update(|s, _| {
+                s.spawn_refresh_views(s.wake.clone());
+                s.set_toast("已通过托盘停止全部服务");
+            });
         });
-
-        if tray.is_some() {
-            let stop_flag_clone = stop_on_exit_flag.clone();
-            let panel_flag_clone = use_panel_flag.clone();
-            let cmds_clone = pending_cmds.clone();
-            std::thread::spawn(move || {
-                let tray_rx = TrayIconEvent::receiver();
-                let menu_rx = MenuEvent::receiver();
-                loop {
-                    while let Ok(ev) = tray_rx.try_recv() {
-                        if let TrayIconEvent::Click {
-                            button,
-                            button_state: MouseButtonState::Up,
-                            position,
-                            ..
-                        } = ev
-                        {
-                            match button {
-                                MouseButton::Left => {
-                                    // Windows 上左键始终直接通过 Win32 + egui 双保险唤醒主界面
-                                    if let Ok(mut q) = cmds_clone.lock() {
-                                        q.push(TrayCommand::ShowMain);
-                                    }
-                                    restore_window(&ctx);
-                                }
-                                MouseButton::Right if panel_flag_clone.load(Ordering::Relaxed) => {
-                                    if let Ok(mut q) = cmds_clone.lock() {
-                                        q.push(TrayCommand::TogglePopover(position.x, position.y));
-                                    }
-                                    ctx.request_repaint();
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    while let Ok(ev) = menu_rx.try_recv() {
-                        match ev.id.0.as_str() {
-                            "moka_show" => {
-                                if let Ok(mut q) = cmds_clone.lock() {
-                                    q.push(TrayCommand::ShowMain);
-                                }
-                                restore_window(&ctx);
-                            }
-                            "moka_stop_all" => {
-                                let mgr = process_mgr.clone();
-                                let lay = layout.clone();
-                                let cat = catalog.clone();
-                                let cmds = cmds_clone.clone();
-                                let c = ctx.clone();
-                                rt.spawn(async move {
-                                    let cat_snap =
-                                        cat.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                                    mgr.stop_all_graceful(&lay, &cat_snap).await;
-                                    if let Ok(mut q) = cmds.lock() {
-                                        q.push(TrayCommand::StoppedAll);
-                                    }
-                                    c.request_repaint();
-                                });
-                            }
-                            "moka_quit" => {
-                                if stop_flag_clone.load(Ordering::Relaxed) {
-                                    let mgr = process_mgr.clone();
-                                    let lay = layout.clone();
-                                    let cat_snap =
-                                        catalog.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                                    rt.block_on(async move {
-                                        mgr.stop_all_graceful(&lay, &cat_snap).await;
-                                    });
-                                }
-                                std::process::exit(0);
-                            }
-                            _ => {}
-                        }
-                    }
-                    std::thread::sleep(Duration::from_millis(70));
+    }
+    pub(super) fn toggle_panel(&mut self) {
+        if let Some(old) = self.panel.take().filter(|p| !p.is_closed()) {
+            old.close();
+            return;
+        }
+        self.tray_popover_search.clear();
+        let mut opts = WindowOptions::default()
+            .borderless(true)
+            .always_on_top(true)
+            .resizable(false)
+            .min_size((280., 260.))
+            .windows(|w| w.skip_taskbar(true).tool_window(true));
+        if let Some(pt) = panel_position(self.tray.as_ref().and_then(|t| t.rect())) {
+            opts = opts.position(pt);
+        }
+        let spec = SharedWindowSpec::new("tray-panel", "Moka 托盘面板", SIZE, panel_view)
+            .options(opts)
+            .on_focus(|_, focused, tx| {
+                if !focused {
+                    tx.close_window();
                 }
             });
-        }
-
-        Self {
-            tray,
-            stop_on_exit_flag,
-            use_panel_flag,
-            pending_cmds,
-        }
-    }
-
-    pub fn set_stop_on_exit(&self, val: bool) {
-        self.stop_on_exit_flag.store(val, Ordering::Relaxed);
-    }
-
-    /// 切换托盘右键样式（悬浮面板 ↔ 系统原生菜单），立即生效无需重启
-    pub fn set_style(&self, style: TrayStyle) {
-        let is_panel = style == TrayStyle::Panel;
-        self.use_panel_flag.store(is_panel, Ordering::Relaxed);
-        if let Some(ref tray) = self.tray {
-            tray.set_show_menu_on_left_click(false);
-            if is_panel {
-                tray.set_menu(None);
-            } else {
-                tray.set_menu(Some(Box::new(build_native_menu())));
-            }
-        }
-    }
-
-    pub fn drain_commands(&self) -> Vec<TrayCommand> {
-        self.pending_cmds
-            .lock()
-            .map(|mut q| q.drain(..).collect())
-            .unwrap_or_default()
+        self.panel = Some(self.wake.app.open_shared_window(spec));
+        self.spawn_refresh_views(self.wake.clone());
     }
 }
 
-pub fn restore_window(ctx: &egui::Context) {
-    // 先直接走 Win32 ShowWindow(SW_SHOW/SW_RESTORE) 解除隐藏，避免 eframe 隐藏窗口时跳过 update 导致指令队列死锁
-    moka_sys::show_and_focus_window_by_title("Moka v");
-    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-    ctx.request_repaint();
+pub(super) fn panel_view(s: &MokaApp, _: &mut Cx<MokaApp>) -> El {
+    let p = s.palette();
+    let mut list = stack().gap(8.);
+    let kw = s.tray_popover_search.trim().to_lowercase();
+    let matches = |v: &&SoftwareStatusView| {
+        v.installed
+            && (v.manifest.name.to_lowercase().contains(&kw)
+                || v.manifest.id.to_lowercase().contains(&kw))
+    };
+    let mut count = 0;
+    for v in s
+        .software_views
+        .iter()
+        .filter(matches)
+        .filter(|v| v.manifest.is_service)
+    {
+        count += 1;
+        let mut r = line()
+            .w_full()
+            .key(v.manifest.id.clone())
+            .child(el().size(7., 7.).radius(4.).fill(if v.running {
+                p.success_text
+            } else {
+                p.text_muted
+            }))
+            .child(
+                p.body(format!("{} {}", v.manifest.name, v.manifest.version))
+                    .grow(1.)
+                    .truncate(),
+            );
+        if let Some(port) = s.effective_port(v) {
+            r = r.child(p.muted(format!(":{port}")));
+        }
+        list = list.child(r.child(s.service_button(v)));
+    }
+    for v in s
+        .software_views
+        .iter()
+        .filter(matches)
+        .filter(|v| v.manifest.env_link_name.is_some())
+    {
+        count += 1;
+        let m = &v.manifest;
+        let action = if v.active_env {
+            p.badge("当前版本", p.success_text)
+        } else {
+            p.action("切换", UiAction::ActivateEnv(m.clone()))
+        };
+        list = list.child(
+            line()
+                .w_full()
+                .key(format!("runtime-{}", m.id))
+                .child(
+                    p.body(format!("{} {}", m.name, m.version))
+                        .grow(1.)
+                        .shrink()
+                        .truncate(),
+                )
+                .child(action),
+        );
+    }
+    if count == 0 {
+        list = list.child(p.muted("没有匹配的已安装软件"));
+    }
+    stack()
+        .h_full()
+        .fill(p.bg_card)
+        .padding(16.)
+        .border(1., p.border_subtle)
+        .child(
+            line()
+                .w_full()
+                .child(p.title("Moka"))
+                .child(spacer())
+                .child(p.btn("打开主窗口", |s| s.wake.app.open())),
+        )
+        .child(
+            s.field(
+                "tray-filter",
+                "搜索服务或运行时",
+                &s.tray_popover_search,
+                |s, t| s.tray_popover_search = t,
+            )
+            .w_full(),
+        )
+        .child(scroll("tray-list", false).child(list))
+        .child(
+            line()
+                .child(p.action("全部启动", UiAction::StartAllServices))
+                .child(p.btn("全部停止", |s| s.stop_from_tray())),
+        )
+        .child(p.rule())
+        .child(
+            line()
+                .w_full()
+                .child(p.action("开发终端", UiAction::OpenMokaTerminal))
+                .child(spacer())
+                .child(p.danger("彻底退出", |s| s.wake.app.request_quit())),
+        )
 }

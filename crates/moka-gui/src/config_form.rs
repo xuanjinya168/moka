@@ -1,1195 +1,548 @@
-use crate::theme::ThemePalette;
-use crate::widgets::{soft_button, styled_search_input};
-use eframe::egui::{self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke};
-use moka_config::{generate_local_ssl_cert, NginxProxyRule, VisualConfig};
-use std::path::Path;
+use super::*;
+use moka_config::NginxProxyRule;
+use widgets::*;
 
-pub fn render_visual_config_form(
-    ui: &mut egui::Ui,
-    p: ThemePalette,
-    cfg: &mut VisualConfig,
-    ssl_dir: &Path,
-    toast_out: &mut Option<String>,
-) -> bool {
-    let mut changed = false;
+fn suggestions(field: &str) -> &'static [&'static str] {
+    match field {
+        "bind_address" => &["127.0.0.1", "0.0.0.0"],
+        "charset" => &["utf8mb4", "utf8"],
+        "time_zone" => &["SYSTEM", "+0:00", "+8:00"],
+        "max_connections" => &["100", "200", "500", "1000"],
+        "innodb_buffer_pool_size" => &["128M", "256M", "512M", "1G"],
+        "max_allowed_packet" => &["16M", "64M", "256M"],
+        "long_query_time" => &["1", "2", "5"],
+        "bind" => &["127.0.0.1", "0.0.0.0"],
+        "databases" => &["16", "32", "64"],
+        "maxmemory" => &["128mb", "256mb", "512mb", "1gb"],
+        "maxmemory_policy" => &["allkeys-lru", "volatile-lru", "noeviction"],
+        "appendfsync" => &["everysec", "always", "no"],
+        "timeout" => &["0", "300", "600"],
+        "loglevel" => &["notice", "verbose", "warning"],
+        "worker_processes" => &["auto", "1", "2", "4"],
+        "worker_connections" => &["1024", "2048", "4096"],
+        "client_max_body_size" => &["10m", "50m", "100m", "500m"],
+        "log_statement" => &["none", "ddl", "mod", "all"],
+        "listen_addresses" => &["localhost", "*"],
+        "timezone" => &["UTC", "Asia/Shanghai"],
+        "bind_ip" => &["127.0.0.1", "0.0.0.0"],
+        "bind_host" => &["127.0.0.1", "0.0.0.0"],
+        "uri_encoding" => &["UTF-8", "GBK"],
+        _ => &[],
+    }
+}
 
-    let section_title = |ui: &mut egui::Ui, title: &str| {
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(title)
-                .strong()
-                .size(13.0)
-                .color(p.accent_text),
-        );
-        ui.add_space(4.0);
-    };
-
-    let form_row =
-        |ui: &mut egui::Ui, label: &str, desc: &str, add_ctrl: &mut dyn FnMut(&mut egui::Ui)| {
-            Frame::new()
-                .fill(p.bg_card_alt)
-                .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin::symmetric(14, 10))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width() - 6.0);
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(
-                                RichText::new(label)
-                                    .strong()
-                                    .size(13.0)
-                                    .color(p.text_primary),
-                            );
-                            ui.label(RichText::new(desc).size(11.5).color(p.text_muted));
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            add_ctrl(ui);
-                        });
-                    });
+impl MokaApp {
+    pub(super) fn config_form(&self, p: P, v: &SoftwareStatusView) -> (String, El, El) {
+        let mut toolbar = line().w_full();
+        if self.config_editor_visual.is_some() {
+            toolbar = toolbar
+                .child(
+                    p.choose("可视化", !self.config_editor_advanced, |s| {
+                        s.switch_editor(false)
+                    })
+                    .key("visual"),
+                )
+                .child(
+                    p.choose("源码", self.config_editor_advanced, |s| {
+                        s.switch_editor(true)
+                    })
+                    .key("source"),
+                );
+        }
+        if self.config_editor_advanced {
+            toolbar = toolbar.child(p.btn("校验并格式化", Self::format_config).key("format"));
+        }
+        toolbar = toolbar
+            .child(spacer())
+            .child(p.btn("打开文件", |s| {
+                if let Some(path) = &s.config_editor_path {
+                    actions::open_file_default(path)
+                }
+            }))
+            .child(p.btn("恢复默认模板", Self::reset_config_editor_default));
+        let mut body = stack().child(toolbar);
+        if let Some(error) = &self.config_editor_error {
+            body = body.child(label(error.clone(), 13., 500., p.danger_text).wrap());
+        }
+        if self.config_editor_advanced {
+            body = body.child(
+                self.editor(
+                    "source-editor".into(),
+                    "配置源码",
+                    &self.config_editor_text,
+                    true,
+                    false,
+                    |s, v| {
+                        s.config_editor_text = v;
+                        s.config_editor_dirty = true;
+                        s.config_editor_error = None;
+                    },
+                )
+                .w_full(),
+            );
+        } else if let Some(cfg) = &self.config_editor_visual {
+            if matches!(cfg, VisualConfig::Mysql { .. }) {
+                let can_change = v.running && !self.shared.lock().unwrap().pwd_updating;
+                let mut auth = line().w_full().child(p.body("root 密码").w(145.)).child(
+                    self.editor(
+                        "mysql-root".into(),
+                        "留空将设置为免密",
+                        &self.db_new_pwd_input,
+                        false,
+                        true,
+                        |s, v| s.db_new_pwd_input = v,
+                    )
+                    .w(0.)
+                    .grow(1.),
+                );
+                auth = auth.child(if can_change {
+                    p.btn("立即修改密码", |s| {
+                        if let Some(v) = s.config_editor_view.clone() {
+                            s.spawn_change_mysql_pwd(v, s.wake.clone());
+                        }
+                    })
+                } else {
+                    p.muted(if v.running {
+                        "修改中…"
+                    } else {
+                        "请先启动服务"
+                    })
                 });
-            ui.add_space(6.0);
-        };
+                body = body.child(auth).child(p.rule());
+            }
+            body = body.child(self.visual_fields(p, cfg));
+        }
+        let mut foot = line();
+        if self.config_editor_dirty {
+            foot = foot.child(p.badge("有未保存的更改", p.accent_text));
+        }
+        foot = foot
+            .child(
+                p.btn("保存配置", |s| {
+                    s.save_config_editor();
+                })
+                .key("save-config"),
+            )
+            .child(p.primary(
+                if v.running {
+                    "保存并重启"
+                } else {
+                    "保存并启动"
+                },
+                |s| {
+                    if s.save_config_editor() {
+                        if let Some(view) = s.config_editor_view.clone() {
+                            s.dismiss();
+                            s.trigger_restart_service(view, s.wake.clone());
+                        }
+                    }
+                },
+            ));
+        (
+            format!("{} {} · 服务配置", v.manifest.name, v.manifest.version),
+            body,
+            foot,
+        )
+    }
 
-    let toggle_pills = |ui: &mut egui::Ui, val: &mut bool, off_lbl: &str, on_lbl: &str| -> bool {
-        let mut hit = false;
-        for (target, lbl) in [(false, off_lbl), (true, on_lbl)] {
-            let sel = *val == target;
-            let (bg, fg) = if sel {
-                (p.accent, Color32::WHITE)
-            } else {
-                (p.tag_bg, p.tag_text)
+    fn config_field(
+        &self,
+        name: &str,
+        label: &str,
+        value: &str,
+        secure: bool,
+        set: fn(&mut Self, String),
+    ) -> El {
+        let p = self.palette();
+        let mut r = line().w_full().child(p.body(label).w(145.)).child(
+            self.editor(format!("config-{name}"), name, value, false, secure, set)
+                .w(0.)
+                .min_w(0.)
+                .grow(1.),
+        );
+        for &choice in suggestions(name) {
+            r = r.child(p.choose(choice, choice == value, move |s| set(s, choice.into())));
+        }
+        r
+    }
+
+    fn visual_fields(&self, p: P, cfg: &VisualConfig) -> El {
+        let mut form = stack();
+        // 各控件通过枚举变体直接更新原有配置模型，避免复制或序列化配置。
+        macro_rules! control {
+            ($kind:ident,toggle,$field:ident,$label:literal) => {
+                form = form.child(p.toggle($label, *$field, |s| {
+                    if let Some(VisualConfig::$kind { $field, .. }) =
+                        s.config_editor_visual.as_mut()
+                    {
+                        *$field = !*$field;
+                        s.config_editor_dirty = true;
+                    }
+                }));
             };
-            if soft_button(ui, lbl, bg, fg, 64.0, true).clicked() {
-                *val = target;
-                hit = true;
+            ($kind:ident,$ty:ident,$field:ident,$label:literal) => {
+                form = form.child(self.config_field(
+                    stringify!($field),
+                    $label,
+                    $field,
+                    stringify!($ty) == "secret",
+                    |s, value| {
+                        if let Some(VisualConfig::$kind { $field, .. }) =
+                            s.config_editor_visual.as_mut()
+                        {
+                            *$field = value;
+                            s.config_editor_dirty = true;
+                        }
+                    },
+                ));
+            };
+        }
+        match cfg {
+            VisualConfig::Mysql {
+                port,
+                bind_address,
+                charset,
+                time_zone,
+                relaxed_sql_mode,
+                max_connections,
+                innodb_buffer_pool_size,
+                max_allowed_packet,
+                slow_query_log,
+                long_query_time,
+                ..
+            } => {
+                control!(Mysql, field, port, "服务端口");
+                control!(Mysql, field, bind_address, "监听地址");
+                control!(Mysql, field, charset, "字符集");
+                control!(Mysql, field, time_zone, "默认时区");
+                control!(Mysql, toggle, relaxed_sql_mode, "宽松 SQL 模式");
+                control!(Mysql, field, max_connections, "最大连接数");
+                control!(Mysql, field, innodb_buffer_pool_size, "InnoDB 缓冲池");
+                control!(Mysql, field, max_allowed_packet, "最大数据包");
+                control!(Mysql, toggle, slow_query_log, "慢查询日志");
+                control!(Mysql, field, long_query_time, "慢查询阈值（秒）");
+            }
+            VisualConfig::Redis {
+                port,
+                bind,
+                password,
+                protected_mode,
+                databases,
+                maxmemory,
+                maxmemory_policy,
+                appendonly,
+                appendfsync,
+                timeout,
+                loglevel,
+                ..
+            } => {
+                control!(Redis, field, port, "服务端口");
+                control!(Redis, field, bind, "监听地址");
+                control!(Redis, secret, password, "访问密码");
+                control!(Redis, toggle, protected_mode, "保护模式");
+                control!(Redis, field, databases, "数据库数量");
+                control!(Redis, field, maxmemory, "内存上限");
+                control!(Redis, field, maxmemory_policy, "内存淘汰策略");
+                control!(Redis, toggle, appendonly, "开启 AOF 持久化");
+                control!(Redis, field, appendfsync, "AOF 同步策略");
+                control!(Redis, field, timeout, "连接超时（秒）");
+                control!(Redis, field, loglevel, "日志级别");
+            }
+            VisualConfig::Nginx {
+                worker_processes,
+                worker_connections,
+                client_max_body_size,
+                gzip,
+                port,
+                server_name,
+                root_dir,
+                ssl_enabled,
+                ssl_port,
+                ssl_cert,
+                ssl_key,
+                ..
+            } => {
+                control!(Nginx, field, worker_processes, "工作进程数");
+                control!(Nginx, field, worker_connections, "单进程最大连接");
+                control!(Nginx, field, client_max_body_size, "请求体大小上限");
+                control!(Nginx, toggle, gzip, "启用 gzip 压缩");
+                control!(Nginx, field, port, "服务端口");
+                control!(Nginx, field, server_name, "服务器域名");
+                control!(Nginx, field, root_dir, "站点根目录");
+                control!(Nginx, toggle, ssl_enabled, "启用 HTTPS");
+                control!(Nginx, field, ssl_port, "HTTPS 端口");
+                control!(Nginx, field, ssl_cert, "证书路径");
+                control!(Nginx, field, ssl_key, "私钥路径");
+                form = form
+                    .child(p.btn("生成本地证书", Self::generate_nginx_cert))
+                    .child(p.rule())
+                    .child(self.proxy_form(p, false));
+            }
+            VisualConfig::Nacos {
+                port,
+                context_path,
+                auth_enabled,
+                auth_secret_key,
+                use_mysql,
+                mysql_url,
+                mysql_user,
+                mysql_password,
+                ..
+            } => {
+                control!(Nacos, field, port, "服务端口");
+                control!(Nacos, field, context_path, "上下文路径");
+                control!(Nacos, toggle, auth_enabled, "启用身份验证");
+                control!(Nacos, secret, auth_secret_key, "鉴权密钥");
+                control!(Nacos, toggle, use_mysql, "使用 MySQL");
+                control!(Nacos, field, mysql_url, "MySQL 地址");
+                control!(Nacos, field, mysql_user, "数据库用户");
+                control!(Nacos, secret, mysql_password, "数据库密码");
+            }
+            VisualConfig::Postgres {
+                port,
+                listen_addresses,
+                max_connections,
+                shared_buffers,
+                work_mem,
+                timezone,
+                log_statement,
+                ..
+            } => {
+                control!(Postgres, field, port, "服务端口");
+                control!(Postgres, field, listen_addresses, "监听地址");
+                control!(Postgres, field, max_connections, "最大连接数");
+                control!(Postgres, field, shared_buffers, "共享缓冲区");
+                control!(Postgres, field, work_mem, "工作内存");
+                control!(Postgres, field, timezone, "时区");
+                control!(Postgres, field, log_statement, "记录 SQL 语句");
+            }
+            VisualConfig::Tomcat {
+                port,
+                shutdown_port,
+                uri_encoding,
+                max_threads,
+                connection_timeout,
+                ..
+            } => {
+                control!(Tomcat, field, port, "服务端口");
+                control!(Tomcat, field, shutdown_port, "关闭端口");
+                control!(Tomcat, field, uri_encoding, "URI 编码");
+                control!(Tomcat, field, max_threads, "最大线程数");
+                control!(Tomcat, field, connection_timeout, "连接超时（毫秒）");
+            }
+            VisualConfig::MongoDb {
+                port,
+                bind_ip,
+                db_path,
+                auth_enabled,
+                ..
+            } => {
+                control!(MongoDb, field, port, "服务端口");
+                control!(MongoDb, field, bind_ip, "监听地址");
+                control!(MongoDb, field, db_path, "数据目录");
+                control!(MongoDb, toggle, auth_enabled, "启用身份验证");
+            }
+            VisualConfig::Mailpit {
+                port,
+                smtp_port,
+                bind_host,
+                max_messages,
+                accept_any_auth,
+                ..
+            } => {
+                control!(Mailpit, field, port, "服务端口");
+                control!(Mailpit, field, smtp_port, "SMTP 端口");
+                control!(Mailpit, field, bind_host, "监听地址");
+                control!(Mailpit, field, max_messages, "最大消息数");
+                control!(Mailpit, toggle, accept_any_auth, "接受任意身份验证");
             }
         }
-        hit
-    };
-
-    let option_pills = |ui: &mut egui::Ui, current: &mut String, opts: &[(&str, &str)]| -> bool {
-        let mut hit = false;
-        for &(val, lbl) in opts.iter().rev() {
-            let sel = current.trim().eq_ignore_ascii_case(val);
-            let (bg, fg) = if sel {
-                (p.accent, Color32::WHITE)
-            } else {
-                (p.tag_bg, p.tag_text)
+        form
+    }
+    fn switch_editor(&mut self, advanced: bool) {
+        if self.config_editor_advanced == advanced {
+            return;
+        }
+        if advanced {
+            if let Some(cfg) = &self.config_editor_visual {
+                self.config_editor_text = apply_visual_config(&self.config_editor_text, cfg);
+            }
+        } else if let Some(v) = &self.config_editor_view {
+            let Some(cfg) = parse_visual_config(
+                v.manifest.config_kind.as_deref(),
+                &self.config_editor_text,
+                self.effective_port(v).unwrap_or_default(),
+            ) else {
+                self.set_toast("无法解析当前配置");
+                return;
             };
-            let w = (lbl.chars().count() as f32 * 11.0 + 22.0).clamp(54.0, 96.0);
-            if soft_button(ui, lbl, bg, fg, w, true).clicked() {
-                *current = val.to_string();
-                hit = true;
+            self.config_editor_visual = Some(cfg);
+        }
+        self.config_editor_advanced = advanced;
+        self.config_editor_error = None;
+    }
+    fn format_config(&mut self) {
+        let cfg_kind_owned = self
+            .config_editor_view
+            .as_ref()
+            .and_then(|v| v.manifest.config_kind.clone());
+        let fmt_label = config_format_label(cfg_kind_owned.as_deref());
+        match format_and_validate_config(cfg_kind_owned.as_deref(), &self.config_editor_text) {
+            Ok(formatted) => {
+                // Nginx 额外调用真实 nginx -t 做语义校验
+                let mut semantic_err: Option<String> = None;
+                if cfg_kind_owned.as_deref() == Some("nginx") {
+                    if let (Some(ref view), Some(ref conf_path)) =
+                        (&self.config_editor_view, &self.config_editor_path)
+                    {
+                        let app_dir = self.layout.app_dir(&view.manifest.id);
+                        if let Err(e) = validate_nginx_config_text(&app_dir, conf_path, &formatted)
+                        {
+                            semantic_err = Some(e.to_string());
+                        }
+                    }
+                }
+                if let Some(err) = semantic_err {
+                    self.config_editor_error = Some(err.clone());
+                    self.set_toast(format!("Nginx 校验未通过：{err}"));
+                } else {
+                    let changed = formatted != self.config_editor_text;
+                    self.config_editor_text = formatted;
+                    self.config_editor_error = None;
+                    if changed {
+                        self.config_editor_dirty = true;
+                    }
+                    self.set_toast(format!("已完成 {fmt_label} 语法校验与格式化"));
+                }
+            }
+            Err(err) => {
+                self.config_editor_error = Some(err.clone());
+                self.set_toast(format!("{fmt_label} 语法错误：{err}"));
             }
         }
-        hit
-    };
-
-    match cfg {
-        VisualConfig::Mysql {
-            port,
-            bind_address,
-            charset,
-            time_zone,
-            relaxed_sql_mode,
-            max_connections,
-            innodb_buffer_pool_size,
-            max_allowed_packet,
-            slow_query_log,
-            long_query_time,
-        } => {
-            section_title(ui, "基础网络与兼容");
-            form_row(
-                ui,
-                "监听端口 (port)",
-                "默认 3306；多版本 MySQL 并存时可改为 3307 / 3308",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "3306", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "访问范围 (bind-address)",
-                "仅本机连接选 127.0.0.1；允许局域网同事连接选 0.0.0.0",
-                &mut |ui| {
-                    for (val, lbl) in [("0.0.0.0", "允许局域网"), ("127.0.0.1", "仅本机")] {
-                        let sel = bind_address.trim() == val;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, lbl, bg, fg, 84.0, true).clicked() {
-                            *bind_address = val.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "默认字符集 (character-set-server)",
-                "推荐 utf8mb4，完整支持中文与 Emoji 表情",
-                &mut |ui| {
-                    for cs in ["utf8", "utf8mb4"] {
-                        let sel = charset.trim() == cs;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, cs, bg, fg, 76.0, true).clicked() {
-                            *charset = cs.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "默认时区 (default-time-zone)",
-                "推荐 +8:00（北京时间），避免 Java LocalDateTime 差 8 小时",
-                &mut |ui| {
-                    for tz in ["SYSTEM", "+0:00", "+8:00"] {
-                        let sel = time_zone.trim() == tz;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, tz, bg, fg, 66.0, true).clicked() {
-                            *time_zone = tz.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "兼容老项目 SQL 模式（关闭 ONLY_FULL_GROUP_BY）",
-                "开启后可解决老项目 GROUP BY 报错与日期零值报错",
-                &mut |ui| {
-                    if toggle_pills(ui, relaxed_sql_mode, "严格默认", "宽松兼容") {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "性能与大 SQL 导入");
-            form_row(
-                ui,
-                "最大连接数 (max_connections)",
-                "本地开发推荐 200，微服务较多时可调至 500 或 1000",
-                &mut |ui| {
-                    for preset in ["1000", "500", "200", "100"] {
-                        let sel = max_connections.trim() == preset;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, preset, bg, fg, 54.0, true).clicked() {
-                            *max_connections = preset.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "InnoDB 内存缓冲池 (innodb_buffer_pool_size)",
-                "缓存索引与热数据，越大查询越快（本地推荐 256M）",
-                &mut |ui| {
-                    for preset in ["1G", "512M", "256M", "128M"] {
-                        let sel = innodb_buffer_pool_size.trim().eq_ignore_ascii_case(preset);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, preset, bg, fg, 58.0, true).clicked() {
-                            *innodb_buffer_pool_size = preset.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "最大数据包上限 (max_allowed_packet)",
-                "导入超大 .sql 备份文件报错时，可调大到 64M / 256M",
-                &mut |ui| {
-                    for preset in ["256M", "64M", "16M"] {
-                        let sel = max_allowed_packet.trim().eq_ignore_ascii_case(preset);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, preset, bg, fg, 60.0, true).clicked() {
-                            *max_allowed_packet = preset.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-
-            section_title(ui, "慢查询排错日志");
-            form_row(
-                ui,
-                "慢查询日志 (slow_query_log)",
-                "开启后自动记录耗时超过阈值的 SQL，方便排查接口卡顿",
-                &mut |ui| {
-                    if toggle_pills(ui, slow_query_log, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "慢查询阈值（秒 / long_query_time）",
-                "单条 SQL 执行超过此秒数即被记录",
-                &mut |ui| {
-                    for sec in ["5", "2", "1"] {
-                        let sel = long_query_time.trim() == sec;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, &format!("{sec} 秒"), bg, fg, 58.0, true).clicked() {
-                            *long_query_time = sec.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-        }
-        VisualConfig::Redis {
-            port,
-            bind,
-            password,
-            protected_mode,
-            databases,
-            maxmemory,
-            maxmemory_policy,
-            appendonly,
-            appendfsync,
-            timeout,
-            loglevel,
-        } => {
-            section_title(ui, "网络与安全");
-            form_row(
-                ui,
-                "监听端口 (port)",
-                "默认 6379，修改后重启 Redis 生效",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "6379", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "绑定地址 (bind)",
-                "仅本机选 127.0.0.1；局域网共享选 0.0.0.0（建议同时设密码）",
-                &mut |ui| {
-                    for (val, lbl) in [("0.0.0.0", "允许局域网"), ("127.0.0.1", "仅本机")] {
-                        let sel = bind.trim() == val;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, lbl, bg, fg, 84.0, true).clicked() {
-                            *bind = val.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "访问密码 (requirepass)",
-                "留空表示本地免密访问；设置后客户端需带密码连接",
-                &mut |ui| {
-                    if styled_search_input(ui, p, password, "留空则无密码", 180.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "保护模式 (protected-mode)",
-                "未设密码时禁止外网直连，建议保持开启",
-                &mut |ui| {
-                    if toggle_pills(ui, protected_mode, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "逻辑库数量 (databases)",
-                "对应 Spring Boot 的 spring.data.redis.database 索引数",
-                &mut |ui| {
-                    for db in ["64", "32", "16"] {
-                        let sel = databases.trim() == db;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, db, bg, fg, 54.0, true).clicked() {
-                            *databases = db.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-
-            section_title(ui, "内存与淘汰策略");
-            form_row(
-                ui,
-                "最大内存上限 (maxmemory)",
-                "防止本地缓存无限增长拖慢电脑",
-                &mut |ui| {
-                    for mem in ["1gb", "512mb", "256mb", "128mb"] {
-                        let sel = maxmemory.trim().eq_ignore_ascii_case(mem);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, mem, bg, fg, 60.0, true).clicked() {
-                            *maxmemory = mem.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "内存淘汰策略 (maxmemory-policy)",
-                "内存满时的处理方式：allkeys-lru 淘汰最久未用键（推荐）",
-                &mut |ui| {
-                    for pol in ["noeviction", "volatile-lru", "allkeys-lru"] {
-                        let sel = maxmemory_policy.trim().eq_ignore_ascii_case(pol);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, pol, bg, fg, 86.0, true).clicked() {
-                            *maxmemory_policy = pol.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-
-            section_title(ui, "持久化与运维");
-            form_row(
-                ui,
-                "AOF 持久化 (appendonly)",
-                "开启后重启 Redis 不会丢失缓存数据",
-                &mut |ui| {
-                    if toggle_pills(ui, appendonly, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "AOF 刷盘策略 (appendfsync)",
-                "everysec 每秒刷盘兼顾性能与安全（推荐）",
-                &mut |ui| {
-                    for fsync in ["no", "always", "everysec"] {
-                        let sel = appendfsync.trim().eq_ignore_ascii_case(fsync);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, fsync, bg, fg, 74.0, true).clicked() {
-                            *appendfsync = fsync.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "连接空闲超时 (timeout)",
-                "0 表示永不主动断开空闲连接",
-                &mut |ui| {
-                    for t in ["600", "300", "0"] {
-                        let sel = timeout.trim() == t;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        let lbl = if t == "0" { "不超时" } else { t };
-                        if soft_button(ui, lbl, bg, fg, 60.0, true).clicked() {
-                            *timeout = t.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "日志级别 (loglevel)",
-                "排查连接问题可临时切到 verbose",
-                &mut |ui| {
-                    for lvl in ["warning", "verbose", "notice"] {
-                        let sel = loglevel.trim().eq_ignore_ascii_case(lvl);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, lvl, bg, fg, 68.0, true).clicked() {
-                            *loglevel = lvl.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-        }
-        VisualConfig::Nginx {
-            worker_processes,
-            worker_connections,
-            client_max_body_size,
-            gzip,
-            port,
+    }
+    fn generate_nginx_cert(&mut self) {
+        let Some(VisualConfig::Nginx {
             server_name,
-            root_dir,
-            proxy_rules,
-            ssl_enabled,
-            ssl_port,
             ssl_cert,
             ssl_key,
-        } => {
-            section_title(ui, "全局性能与文件上传");
-            form_row(
-                ui,
-                "工作进程数 (worker_processes)",
-                "本地开发一般 1 即可，压测可选 auto",
-                &mut |ui| {
-                    for wp in ["auto", "4", "2", "1"] {
-                        let sel = worker_processes.trim() == wp;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, wp, bg, fg, 54.0, true).clicked() {
-                            *worker_processes = wp.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "最大并发连接 (worker_connections)",
-                "单个进程可同时处理的连接上限",
-                &mut |ui| {
-                    for wc in ["4096", "2048", "1024"] {
-                        let sel = worker_connections.trim() == wc;
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, wc, bg, fg, 60.0, true).clicked() {
-                            *worker_connections = wc.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "最大上传体积 (client_max_body_size)",
-                "解决上传图片/附件报 413 Request Entity Too Large",
-                &mut |ui| {
-                    for sz in ["500m", "100m", "50m", "10m"] {
-                        let sel = client_max_body_size.trim().eq_ignore_ascii_case(sz);
-                        let (bg, fg) = if sel {
-                            (p.accent, Color32::WHITE)
-                        } else {
-                            (p.tag_bg, p.tag_text)
-                        };
-                        if soft_button(ui, sz, bg, fg, 58.0, true).clicked() {
-                            *client_max_body_size = sz.to_string();
-                            changed = true;
-                        }
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "Gzip 静态压缩 (gzip)",
-                "开启后自动压缩 JS/CSS/JSON 响应体",
-                &mut |ui| {
-                    if toggle_pills(ui, gzip, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "站点基础设置");
-            form_row(
-                ui,
-                "监听端口 (listen)",
-                "默认 80；若 80 被占用可改为 8080 / 8088",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "80", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "站点域名 (server_name)",
-                "默认 localhost，可配合 Hosts 绑定本地域名",
-                &mut |ui| {
-                    if styled_search_input(ui, p, server_name, "localhost", 190.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "静态网站根目录 (root)",
-                "前端 dist 打包产物或静态页面所在目录",
-                &mut |ui| {
-                    if styled_search_input(ui, p, root_dir, "留空使用默认目录", 240.0) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "本地 HTTPS 证书（SSL）");
-            form_row(
-                ui,
-                "启用 HTTPS (SSL)",
-                "开启后同时监听 HTTPS 端口，支持自签名或自定义证书",
-                &mut |ui| {
-                    if toggle_pills(ui, ssl_enabled, "关闭", "启用") {
-                        changed = true;
-                    }
-                },
-            );
-            if *ssl_enabled {
-                form_row(
-                    ui,
-                    "HTTPS 监听端口",
-                    "默认 443；如被占用可改为 8443",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, ssl_port, "443", 110.0) {
-                            changed = true;
-                        }
-                    },
-                );
-                form_row(
-                    ui,
-                    "快速生成本地自签名证书",
-                    "零命令自动生成含 localhost / 127.0.0.1 与当前域名的 PEM 证书与私钥",
-                    &mut |ui| {
-                        if soft_button(
-                            ui,
-                            "一键生成本地证书",
-                            p.accent_soft,
-                            p.accent_text,
-                            128.0,
-                            true,
-                        )
-                        .clicked()
-                        {
-                            match generate_local_ssl_cert(ssl_dir, server_name) {
-                                Ok((cpath, kpath)) => {
-                                    *ssl_cert = cpath.to_string_lossy().replace('\\', "/");
-                                    *ssl_key = kpath.to_string_lossy().replace('\\', "/");
-                                    changed = true;
-                                    *toast_out = Some(
-                                        "已生成本地 SSL 证书与私钥，点击「保存配置」并重启 Nginx 生效"
-                                            .into(),
-                                    );
-                                }
-                                Err(e) => {
-                                    *toast_out = Some(format!("生成证书失败: {e}"));
-                                }
-                            }
-                        }
-                    },
-                );
-                form_row(
-                    ui,
-                    "证书文件路径 (.crt / .pem)",
-                    "支持一键生成的本地证书或自行准备的测试证书",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, ssl_cert, "C:/.../localhost.crt", 260.0) {
-                            changed = true;
-                        }
-                    },
-                );
-                form_row(
-                    ui,
-                    "私钥文件路径 (.key)",
-                    "与上方证书配套的私钥文件",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, ssl_key, "C:/.../localhost.key", 260.0) {
-                            changed = true;
-                        }
-                    },
-                );
+            ssl_enabled,
+            ..
+        }) = self.config_editor_visual.as_mut()
+        else {
+            return;
+        };
+        let Some(dir) = self.config_editor_path.as_deref().and_then(Path::parent) else {
+            return;
+        };
+        match generate_local_ssl_cert(&dir.join("ssl"), server_name) {
+            Ok((cert, key)) => {
+                *ssl_cert = cert.display().to_string().replace('\\', "/");
+                *ssl_key = key.display().to_string().replace('\\', "/");
+                *ssl_enabled = true;
+                self.config_editor_dirty = true;
+                self.set_toast("已生成证书，请保存配置");
             }
-
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("反向代理与跨域（支持多条规则 & WebSocket）")
-                        .strong()
-                        .size(13.0)
-                        .color(p.accent_text),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if soft_button(
-                        ui,
-                        "+ 新增代理规则",
-                        p.accent_soft,
-                        p.accent_text,
-                        108.0,
-                        true,
-                    )
-                    .clicked()
-                    {
-                        let next_idx = proxy_rules.len() + 1;
-                        let default_prefix = if next_idx == 1 {
-                            "/api/".to_string()
-                        } else {
-                            format!("/api{next_idx}/")
-                        };
-                        proxy_rules.push(NginxProxyRule {
-                            prefix: default_prefix,
-                            target: "http://127.0.0.1:8080".to_string(),
-                            cors: true,
-                            websocket: false,
-                        });
-                        changed = true;
-                    }
-                });
-            });
-            ui.add_space(4.0);
-
-            if proxy_rules.is_empty() {
-                Frame::new()
-                    .fill(p.bg_card_alt)
-                    .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                    .corner_radius(CornerRadius::same(10))
-                    .inner_margin(Margin::symmetric(14, 12))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(
-                                "暂未添加反向代理规则，点击右上角「+ 新增代理规则」可同时代理多个后端服务（如 /api/、/auth/、/ws/）。",
-                            )
-                            .size(12.0)
-                            .color(p.text_muted),
-                        );
-                    });
-            } else {
-                let mut remove_idx: Option<usize> = None;
-                for (idx, rule) in proxy_rules.iter_mut().enumerate() {
-                    Frame::new()
-                        .fill(p.bg_card_alt)
-                        .stroke(Stroke::new(1.0_f32, p.border_subtle))
-                        .corner_radius(CornerRadius::same(10))
-                        .inner_margin(Margin::symmetric(14, 10))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(format!("规则 #{}", idx + 1))
-                                        .strong()
-                                        .size(12.5)
-                                        .color(p.text_primary),
-                                );
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if soft_button(
-                                        ui,
-                                        "删除",
-                                        p.danger_soft,
-                                        p.danger_text,
-                                        52.0,
-                                        true,
-                                    )
-                                    .clicked()
-                                    {
-                                        remove_idx = Some(idx);
-                                    }
-                                    let (ws_bg, ws_fg) = if rule.websocket {
-                                        (p.accent, Color32::WHITE)
-                                    } else {
-                                        (p.tag_bg, p.tag_text)
-                                    };
-                                    if soft_button(ui, "WebSocket", ws_bg, ws_fg, 84.0, true)
-                                        .clicked()
-                                    {
-                                        rule.websocket = !rule.websocket;
-                                        changed = true;
-                                    }
-                                    let (cors_bg, cors_fg) = if rule.cors {
-                                        (p.accent, Color32::WHITE)
-                                    } else {
-                                        (p.tag_bg, p.tag_text)
-                                    };
-                                    if soft_button(ui, "CORS 跨域", cors_bg, cors_fg, 82.0, true)
-                                        .clicked()
-                                    {
-                                        rule.cors = !rule.cors;
-                                        changed = true;
-                                    }
-                                });
-                            });
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new("路径前缀").size(11.5).color(p.text_muted));
-                                if styled_search_input(ui, p, &mut rule.prefix, "/api/", 150.0) {
-                                    changed = true;
-                                }
-                                ui.add_space(8.0);
-                                ui.label(RichText::new("目标地址").size(11.5).color(p.text_muted));
-                                let rem = (ui.available_width() - 4.0).max(180.0);
-                                if styled_search_input(
-                                    ui,
-                                    p,
-                                    &mut rule.target,
-                                    "http://127.0.0.1:8080",
-                                    rem,
-                                ) {
-                                    changed = true;
-                                }
-                            });
-                        });
-                    ui.add_space(6.0);
-                }
-                if let Some(rm) = remove_idx {
-                    proxy_rules.remove(rm);
-                    changed = true;
-                }
-            }
-        }
-        VisualConfig::Nacos {
-            port,
-            context_path,
-            auth_enabled,
-            auth_secret_key,
-            use_mysql,
-            mysql_url,
-            mysql_user,
-            mysql_password,
-        } => {
-            section_title(ui, "基础服务设置");
-            form_row(
-                ui,
-                "服务端口 (server.port)",
-                "控制台与客户端接入端口，默认 8848（gRPC 端口自动为 +1000）",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "8848", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "控制台路径 (contextPath)",
-                "浏览器访问路径，例如 http://127.0.0.1:8848/nacos",
-                &mut |ui| {
-                    if styled_search_input(ui, p, context_path, "/nacos", 160.0) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "鉴权与安全");
-            form_row(
-                ui,
-                "开启控制台鉴权 (auth.enabled)",
-                "开启后登录控制台与客户端注册均需鉴权，本地调试可按需开关",
-                &mut |ui| {
-                    if toggle_pills(ui, auth_enabled, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-            if *auth_enabled {
-                form_row(
-                    ui,
-                    "JWT Token Secret Key",
-                    "Nacos 2.4 开启鉴权必填项，需为 32 字节以上的 Base64 字符串",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, auth_secret_key, "Base64 密钥", 250.0) {
-                            changed = true;
-                        }
-                    },
-                );
-            }
-
-            section_title(ui, "数据存储模式");
-            form_row(
-                ui,
-                "持久化存储引擎",
-                "单机开发推荐内置 Derby 零配置；需要持久化或联调可切外置 MySQL",
-                &mut |ui| {
-                    if toggle_pills(ui, use_mysql, "内置 Derby", "外置 MySQL") {
-                        changed = true;
-                    }
-                },
-            );
-            if *use_mysql {
-                form_row(
-                    ui,
-                    "MySQL JDBC 地址 (db.url.0)",
-                    "需提前在 MySQL 中创建对应库并导入 Nacos 初始化 SQL",
-                    &mut |ui| {
-                        if styled_search_input(
-                            ui,
-                            p,
-                            mysql_url,
-                            "jdbc:mysql://127.0.0.1:3306/nacos?...",
-                            250.0,
-                        ) {
-                            changed = true;
-                        }
-                    },
-                );
-                form_row(
-                    ui,
-                    "数据库用户名 (db.user.0)",
-                    "例如 root",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, mysql_user, "root", 160.0) {
-                            changed = true;
-                        }
-                    },
-                );
-                form_row(
-                    ui,
-                    "数据库密码 (db.password.0)",
-                    "空密码可直接留空",
-                    &mut |ui| {
-                        if styled_search_input(ui, p, mysql_password, "留空表示无密码", 180.0)
-                        {
-                            changed = true;
-                        }
-                    },
-                );
-            }
-        }
-        VisualConfig::Postgres {
-            port,
-            listen_addresses,
-            max_connections,
-            shared_buffers,
-            work_mem,
-            timezone,
-            log_statement,
-        } => {
-            section_title(ui, "连接与网络");
-            form_row(
-                ui,
-                "监听端口 (port)",
-                "PostgreSQL 默认端口 5432，保存后自动同步服务列表",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "5432", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "监听地址 (listen_addresses)",
-                "localhost 仅本机可连，* 允许局域网其他设备连接",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        listen_addresses,
-                        &[("localhost", "仅本机"), ("*", "局域网 (*)")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "默认时区 (timezone)",
-                "推荐 Asia/Shanghai，避免时间字段偏差 8 小时",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        timezone,
-                        &[("Asia/Shanghai", "北京时间"), ("UTC", "UTC")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "性能与日志");
-            form_row(
-                ui,
-                "最大连接数 (max_connections)",
-                "并发连接上限，本地开发推荐 100 ~ 200",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        max_connections,
-                        &[("100", "100"), ("200", "200"), ("500", "500")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "共享缓冲区 (shared_buffers)",
-                "数据库缓存内存大小，推荐 128MB ~ 256MB",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        shared_buffers,
-                        &[("128MB", "128MB"), ("256MB", "256MB"), ("512MB", "512MB")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "单查询排序内存 (work_mem)",
-                "排序与哈希连接可用内存，复杂查询可调大",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        work_mem,
-                        &[("4MB", "4MB"), ("16MB", "16MB"), ("32MB", "32MB")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "SQL 语句日志 (log_statement)",
-                "调试排错时可临时切到 all 记录所有执行语句",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        log_statement,
-                        &[("none", "关闭"), ("ddl", "仅 DDL"), ("all", "全部 SQL")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-        }
-        VisualConfig::Tomcat {
-            port,
-            shutdown_port,
-            uri_encoding,
-            max_threads,
-            connection_timeout,
-        } => {
-            section_title(ui, "HTTP 连接器设置");
-            form_row(
-                ui,
-                "HTTP 服务端口 (Connector port)",
-                "默认 8080，与 Spring Boot 冲突时可改成 8081 / 8090",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "8080", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "关闭指令端口 (Server port)",
-                "用于接收 shutdown.bat 停止指令，默认 8005",
-                &mut |ui| {
-                    if styled_search_input(ui, p, shutdown_port, "8005", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "URL 字符编码 (URIEncoding)",
-                "强制 UTF-8 避免 GET 请求中文参数乱码",
-                &mut |ui| {
-                    if option_pills(ui, uri_encoding, &[("UTF-8", "UTF-8"), ("GBK", "GBK")]) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "线程池与超时");
-            form_row(
-                ui,
-                "最大工作线程数 (maxThreads)",
-                "同时处理 HTTP 请求的最大线程数，默认 200",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        max_threads,
-                        &[("100", "100"), ("200", "200"), ("500", "500")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "连接超时时间 (connectionTimeout)",
-                "单位毫秒，默认 20000（20 秒）",
-                &mut |ui| {
-                    if styled_search_input(ui, p, connection_timeout, "20000", 120.0) {
-                        changed = true;
-                    }
-                },
-            );
-        }
-        VisualConfig::MongoDb {
-            port,
-            bind_ip,
-            db_path,
-            auth_enabled,
-        } => {
-            section_title(ui, "网络与连接");
-            form_row(
-                ui,
-                "监听端口 (net.port)",
-                "MongoDB 默认端口 27017，保存后自动同步服务列表",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "27017", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "绑定地址 (net.bindIp)",
-                "仅本机连接选 127.0.0.1；允许局域网设备访问选 0.0.0.0",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        bind_ip,
-                        &[("127.0.0.1", "仅本机"), ("0.0.0.0", "允许局域网")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "存储与安全");
-            form_row(
-                ui,
-                "数据存储目录 (storage.dbPath)",
-                "默认位于 Moka-Runtime/data/mongodb-8.0 绿色目录",
-                &mut |ui| {
-                    if styled_search_input(ui, p, db_path, "数据目录路径", 260.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "访问鉴权 (security.authorization)",
-                "本地开发默认关闭免密直连；需要账号密码验证时可开启",
-                &mut |ui| {
-                    if toggle_pills(ui, auth_enabled, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
-        }
-        VisualConfig::Mailpit {
-            port,
-            smtp_port,
-            bind_host,
-            max_messages,
-            accept_any_auth,
-        } => {
-            section_title(ui, "端口与网络");
-            form_row(
-                ui,
-                "Web 预览后台端口 (MP_UI_BIND_ADDR)",
-                "浏览器打开 http://127.0.0.1:8025 查看拦截到的所有邮件",
-                &mut |ui| {
-                    if styled_search_input(ui, p, port, "8025", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "SMTP 接收端口 (MP_SMTP_BIND_ADDR)",
-                "后端代码发邮件时将 SMTP Host 设为 127.0.0.1、端口设为 1025",
-                &mut |ui| {
-                    if styled_search_input(ui, p, smtp_port, "1025", 110.0) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "监听地址",
-                "本地开发推荐 127.0.0.1；局域网联调选 0.0.0.0",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        bind_host,
-                        &[("127.0.0.1", "仅本机"), ("0.0.0.0", "允许局域网")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-
-            section_title(ui, "邮件捕获规则");
-            form_row(
-                ui,
-                "最大保留邮件数 (MP_MAX_MESSAGES)",
-                "超过上限后自动滚动清理最早的测试邮件，默认 500",
-                &mut |ui| {
-                    if option_pills(
-                        ui,
-                        max_messages,
-                        &[("200", "200"), ("500", "500"), ("2000", "2000")],
-                    ) {
-                        changed = true;
-                    }
-                },
-            );
-            form_row(
-                ui,
-                "免密接受任意 SMTP 认证",
-                "开启后后端无论填什么邮箱账号密码都能成功发信并被捕获",
-                &mut |ui| {
-                    if toggle_pills(ui, accept_any_auth, "关闭", "开启") {
-                        changed = true;
-                    }
-                },
-            );
+            Err(e) => self.set_toast(format!("生成证书失败：{e}")),
         }
     }
 
-    changed
+    fn rules(&self, site: bool) -> Vec<SiteProxyRule> {
+        if site {
+            self.site_proxy_rules.clone()
+        } else if let Some(VisualConfig::Nginx { proxy_rules, .. }) = &self.config_editor_visual {
+            proxy_rules
+                .iter()
+                .map(|r| SiteProxyRule {
+                    prefix: r.prefix.clone(),
+                    target: r.target.clone(),
+                    cors: r.cors,
+                    websocket: r.websocket,
+                })
+                .collect()
+        } else {
+            vec![]
+        }
+    }
+    fn edit_rules(&mut self, site: bool, edit: impl FnOnce(&mut Vec<SiteProxyRule>)) {
+        let mut items = self.rules(site);
+        edit(&mut items);
+        if site {
+            self.site_proxy_rules = items;
+        } else if let Some(VisualConfig::Nginx { proxy_rules, .. }) = &mut self.config_editor_visual
+        {
+            *proxy_rules = items
+                .into_iter()
+                .map(|r| NginxProxyRule {
+                    prefix: r.prefix,
+                    target: r.target,
+                    cors: r.cors,
+                    websocket: r.websocket,
+                })
+                .collect();
+            self.config_editor_dirty = true;
+        }
+    }
+    pub(super) fn proxy_form(&self, p: P, site: bool) -> El {
+        let mut form = stack().child(
+            line()
+                .w_full()
+                .child(p.title("反向代理"))
+                .child(spacer())
+                .child(
+                    p.btn("+ 添加规则", move |s| {
+                        s.edit_rules(site, |rules| {
+                            let n = rules.len() + 1;
+                            rules.push(SiteProxyRule {
+                                prefix: if n == 1 {
+                                    "/api/".into()
+                                } else {
+                                    format!("/api{n}/")
+                                },
+                                target: "http://127.0.0.1:8080".into(),
+                                cors: false,
+                                websocket: false,
+                            });
+                        })
+                    })
+                    .key("add-proxy"),
+                ),
+        );
+        for (i, rule) in self.rules(site).iter().enumerate() {
+            form = form.child(
+                line()
+                    .w_full()
+                    .key(format!("rule-{i}"))
+                    .child(
+                        self.field(format!("prefix-{i}"), "/api/", &rule.prefix, move |s, v| {
+                            s.edit_rules(site, |r| r[i].prefix = v)
+                        })
+                        .w(110.),
+                    )
+                    .child(
+                        self.field(
+                            format!("target-{i}"),
+                            "代理目标",
+                            &rule.target,
+                            move |s, v| s.edit_rules(site, |r| r[i].target = v),
+                        )
+                        .grow(1.)
+                        .min_w(0.)
+                        .w(0.),
+                    )
+                    .child(p.choose("CORS", rule.cors, move |s| {
+                        s.edit_rules(site, |r| r[i].cors = !r[i].cors)
+                    }))
+                    .child(p.choose("WebSocket", rule.websocket, move |s| {
+                        s.edit_rules(site, |r| r[i].websocket = !r[i].websocket)
+                    }))
+                    .child(p.danger("移除", move |s| {
+                        s.edit_rules(site, |r| {
+                            r.remove(i);
+                        })
+                    })),
+            );
+        }
+        form
+    }
 }

@@ -2,8 +2,8 @@
 //! 流程与 game-accel 相同：查 `releases/latest`（不打 api.github.com，避开未认证限流），
 //! 再拉取 `SHA256SUMS.txt`，找到 Windows 安装包并校验 SHA-256，然后静默运行 Inno Setup。
 
+use crate::UiWake;
 use anyhow::{anyhow, bail, Context as _, Result};
-use eframe::egui;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -87,26 +87,26 @@ impl Updater {
         self.status.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
-    pub fn set_status(&self, ctx: &egui::Context, new: UpdateStatus) {
+    pub fn set_status(&self, ctx: &UiWake, new: UpdateStatus) {
         Self::set(&self.status, ctx, new);
     }
 
-    /// 自动检查仍停在启动后的初始 `Idle` 时，返回距离首次检查的剩余时长。
-    pub fn time_until_initial_auto_check(&self, enabled: bool) -> Option<Duration> {
-        if !enabled || !matches!(self.status(), UpdateStatus::Idle) {
+    /// 让静止的窗口在下一次检查到期时也能唤醒。
+    pub fn time_until_auto_check(&self, enabled: bool) -> Option<Duration> {
+        if !enabled {
             return None;
         }
         let remaining = self
             .next_auto_check
             .saturating_duration_since(Instant::now());
-        (remaining <= Duration::from_secs(60)).then_some(remaining)
+        Some(remaining)
     }
 
-    fn set(status: &Arc<Mutex<UpdateStatus>>, ctx: &egui::Context, new: UpdateStatus) {
+    fn set(status: &Arc<Mutex<UpdateStatus>>, ctx: &UiWake, new: UpdateStatus) {
         if let Ok(mut s) = status.lock() {
             *s = new;
         }
-        ctx.request_repaint();
+        ctx.notify();
     }
 
     /// 到点就做周期性后台检查。还没到点时很快返回。
@@ -114,7 +114,7 @@ impl Updater {
         &mut self,
         enabled: bool,
         rt: &tokio::runtime::Runtime,
-        ctx: &egui::Context,
+        ctx: &UiWake,
         repo: &str,
         log_root: &Path,
     ) {
@@ -135,7 +135,7 @@ impl Updater {
     pub fn trigger_check_now(
         &mut self,
         rt: &tokio::runtime::Runtime,
-        ctx: &egui::Context,
+        ctx: &UiWake,
         repo: &str,
         log_root: &Path,
     ) {
@@ -152,7 +152,7 @@ impl Updater {
     pub fn check(
         &self,
         rt: &tokio::runtime::Runtime,
-        ctx: &egui::Context,
+        ctx: &UiWake,
         repo: &str,
         log_root: &Path,
         silent: bool,
@@ -196,7 +196,7 @@ impl Updater {
     pub fn download(
         &self,
         rt: &tokio::runtime::Runtime,
-        ctx: &egui::Context,
+        ctx: &UiWake,
         info: ReleaseInfo,
         log_root: &Path,
     ) {
@@ -352,7 +352,7 @@ fn platform_asset_suffix(os: &str) -> Option<&'static str> {
 async fn download_and_verify(
     info: &ReleaseInfo,
     status: &Arc<Mutex<UpdateStatus>>,
-    ctx: &egui::Context,
+    ctx: &UiWake,
 ) -> Result<PathBuf> {
     let client = http_client()?;
     let dir = std::env::temp_dir().join("moka-update");
