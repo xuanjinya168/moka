@@ -910,7 +910,7 @@ dependencies = [
 
 [[package]]
 name = "moka"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -932,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "moka-config"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "rcgen",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "moka-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "moka-process"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "moka-sys"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "serde",
